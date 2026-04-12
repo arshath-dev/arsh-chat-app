@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "911225565743",
+    "project_id": "arsh-chat-app",
+    "storage_bucket": "arsh-chat-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:911225565743:android:fb538587e944779f38ccda",
+        "android_client_info": {
+          "package_name": "dev.arshath.chatapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBh8Ez-AiCi0PKVto6RxX_w23RQEFhf_hQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
