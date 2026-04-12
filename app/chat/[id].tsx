@@ -40,6 +40,7 @@ export default function ChatScreen() {
   const [optionsMsgId, setOptionsMsgId] = useState<string | null>(null);
   const [activeMediaIndex, setActiveMediaIndex] = useState<number | null>(null);
   const [isSavingGallery, setIsSavingGallery] = useState(false);
+  const [isForwarding, setIsForwarding] = useState(false);
 
   const mediaMessages = messages?.filter(m => m.type === 'image' || m.type === 'video' && !m.isDeleted) || [];
   const optionsMsg = messages?.find(m => m._id === optionsMsgId);
@@ -98,12 +99,15 @@ export default function ChatScreen() {
   };
 
   const submitForward = async (targetId: string) => {
-    if (!forwardingMsgId) return;
+    if (!forwardingMsgId || isForwarding) return;
+    setIsForwarding(true);
     try {
       await executeForward({ targetConversationId: targetId as any, originalMessageId: forwardingMsgId as any });
       setForwardingMsgId(null);
     } catch (e) {
       console.error(e);
+    } finally {
+      setIsForwarding(false);
     }
   };
 
@@ -214,12 +218,12 @@ export default function ChatScreen() {
                  data={allConversations || []}
                  keyExtractor={c => c.id}
                  renderItem={({ item }) => (
-                   <TouchableOpacity style={styles.forwardRow} onPress={() => submitForward(item.id)}>
+                 <TouchableOpacity style={[styles.forwardRow, { opacity: isForwarding ? 0.5 : 1 }]} onPress={() => submitForward(item.id)} disabled={isForwarding}>
                      <Avatar uri={item.otherUser?.avatarUrl} name={item.otherUser?.name || item.otherUser?.email || 'Unknown'} size={40} />
                      <Typography variant="body" weight="semiBold" style={styles.forwardName}>
                        {item.otherUser?.name || item.otherUser?.email || 'Unknown'}
                      </Typography>
-                     <Ionicons name="send" size={20} color={Colors[theme].primary} />
+                     {isForwarding ? <ActivityIndicator size="small" color={Colors[theme].primary} /> : <Ionicons name="send" size={20} color={Colors[theme].primary} />}
                    </TouchableOpacity>
                  )}
                />
