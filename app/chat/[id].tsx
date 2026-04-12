@@ -13,7 +13,8 @@ import { api } from '../../convex/_generated/api';
 import { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Video, ResizeMode } from 'expo-av';
-import { Paths, downloadAsync } from 'expo-file-system';
+import { Paths } from 'expo-file-system';
+import { downloadAsync } from 'expo-file-system/legacy';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 

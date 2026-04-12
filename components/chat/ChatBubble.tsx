@@ -5,7 +5,8 @@ import { Typography } from '@/components/ui/Typography';
 import { Ionicons } from '@expo/vector-icons';
 import { useState, useEffect } from 'react';
 import { Audio, Video, ResizeMode } from 'expo-av';
-import { Paths, downloadAsync } from 'expo-file-system';
+import { Paths } from 'expo-file-system';
+import { downloadAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
 interface ChatBubbleProps {

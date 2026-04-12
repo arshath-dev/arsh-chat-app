@@ -46,6 +46,14 @@
           }
         }
       ],
+      "expo-contacts",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow Arsh Chat to access your photos to send and save media.",
+          "savePhotosPermission": "Allow Arsh Chat to save photos to your gallery."
+        }
+      ],
       [
         "expo-splash-screen",
         {
