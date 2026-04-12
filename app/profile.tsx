@@ -23,6 +23,7 @@ export default function ProfileScreen() {
 
   const [name, setName] = useState('');
   const [about, setAbout] = useState('');
+  const [phone, setPhone] = useState('');
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -30,6 +31,7 @@ export default function ProfileScreen() {
     if (me) {
       setName(me.name || '');
       setAbout(me.about || '');
+      setPhone(me.phone || '');
     }
   }, [me]);
 
@@ -68,6 +70,7 @@ export default function ProfileScreen() {
       await updateProfile({ 
         name, 
         about,
+        phone,
         avatarStorageId 
       });
 
@@ -138,21 +141,19 @@ export default function ProfileScreen() {
             <Typography variant="body" style={{ marginTop: 2 }}>{me?.email || '—'}</Typography>
           </View>
         </View>
-        
-        {me?.phone && (
-          <View style={[styles.infoCard, { backgroundColor: Colors[theme].surfaceElevated }]}>
-            <Ionicons name="call-outline" size={18} color={Colors[theme].primary} style={{ marginRight: 12 }} />
-            <View>
-              <Typography variant="caption" color="secondary">Phone</Typography>
-              <Typography variant="body" style={{ marginTop: 2 }}>+{me.phone}</Typography>
-            </View>
-          </View>
-        )}
+
+        <Input
+          label="Phone Number"
+          value={phone}
+          onChangeText={setPhone}
+          keyboardType="phone-pad"
+          editable={!loading && me !== undefined}
+        />
 
         <Button 
           label={loading ? "Saving..." : "Save Changes"} 
           onPress={handleSave} 
-          disabled={loading || me === undefined || (name === me?.name && about === me?.about && !imageUri)}
+          disabled={loading || me === undefined || (name === me?.name && about === me?.about && phone === me?.phone && !imageUri)}
           style={styles.saveButton}
         />
       </View>

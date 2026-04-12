@@ -30,7 +30,7 @@ import { tokenCache } from '@/utils/cache';
 import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
 import { ConvexReactClient } from 'convex/react';
 import { ConvexProviderWithAuth } from 'convex/react';
-import { useUnifiedAuth, usePhoneToken } from '@/hooks/use-unified-auth';
+import { useUnifiedAuth } from '@/hooks/use-unified-auth';
 
 const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL!, {
   unsavedChangesWarning: false,
@@ -46,12 +46,11 @@ function InitialLayout() {
   });
 
   const { isLoaded, isSignedIn } = useAuth();         // Clerk
-  const { phoneToken, loading: phoneLoading } = usePhoneToken(); // Phone JWT
   const segments = useSegments();
   const router = useRouter();
 
-  const isAuthenticated = isSignedIn === true || !!phoneToken;
-  const isReady = loaded && isLoaded && !phoneLoading;
+  const isAuthenticated = isSignedIn === true;
+  const isReady = loaded && isLoaded;
 
   useEffect(() => {
     if (!isReady) return;
@@ -61,6 +60,7 @@ function InitialLayout() {
     const inAuthGroup = segments[0] === '(auth)';
 
     if (isAuthenticated && inAuthGroup) {
+      if (segments[1] === 'setup-profile') return;
       router.replace('/(tabs)' as any);
     } else if (!isAuthenticated && !inAuthGroup) {
       router.replace('/(auth)' as any);

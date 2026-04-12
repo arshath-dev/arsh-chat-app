@@ -15,6 +15,8 @@ export default function SetupProfileScreen() {
   const router = useRouter();
   const theme = useColorScheme() ?? 'light';
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [about, setAbout] = useState('Available');
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   
@@ -54,8 +56,9 @@ export default function SetupProfileScreen() {
       }
 
       await updateProfile({ 
-        name, 
-        about: 'Available',
+        name,
+        phone,
+        about,
         avatarStorageId 
       });
 
@@ -98,10 +101,31 @@ export default function SetupProfileScreen() {
           editable={!loading}
         />
 
+        <View style={{ marginTop: 12 }} />
+
+        <Input
+          label="Phone Number"
+          placeholder="98765 43210"
+          value={phone}
+          onChangeText={setPhone}
+          keyboardType="phone-pad"
+          editable={!loading}
+        />
+
+        <View style={{ marginTop: 12 }} />
+
+        <Input
+          label="Bio"
+          placeholder="Available"
+          value={about}
+          onChangeText={setAbout}
+          editable={!loading}
+        />
+
         <Button 
           label={loading ? "Saving..." : "Save & Continue"} 
           onPress={handleSave} 
-          disabled={name.length < 2 || loading}
+          disabled={name.length < 2 || phone.replace(/\D/g, '').length < 10 || loading}
           style={styles.button}
         />
       </View>

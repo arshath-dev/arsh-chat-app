@@ -5,9 +5,10 @@ import { Colors, Radius } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { useMutation, useConvexAuth } from 'convex/react';
+import { useQuery, useMutation, useConvexAuth } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { useUser } from '@clerk/clerk-expo';
+import { useRouter } from 'expo-router';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme() ?? 'light';
@@ -16,12 +17,23 @@ export default function TabLayout() {
   const { isAuthenticated } = useConvexAuth();
   const storeUser = useMutation(api.users.store);
   const updatePresence = useMutation(api.users.updatePresence);
+  const me = useQuery(api.users.me);
+  const router = useRouter();
 
   useEffect(() => {
     if (isAuthenticated && user && user.primaryEmailAddress) {
       storeUser({ email: user.primaryEmailAddress.emailAddress }).catch(console.error);
     }
   }, [isAuthenticated, user]);
+
+  useEffect(() => {
+    if (me !== undefined && me !== null) {
+      // If the user's Convex profile explicitly lacks a phone or name, hijack navigation
+      if (!me.phone || !me.name) {
+        router.replace('/(auth)/setup-profile' as any);
+      }
+    }
+  }, [me]);
 
   useEffect(() => {
     updatePresence({ isOnline: true }).catch(console.error);

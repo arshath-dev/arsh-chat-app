@@ -57,6 +57,7 @@ export const updateProfile = mutation({
   args: { 
     name: v.string(), 
     about: v.string(), 
+    phone: v.optional(v.string()),
     avatarUrl: v.optional(v.string()),
     avatarStorageId: v.optional(v.id("_storage"))
   },
@@ -77,6 +78,9 @@ export const updateProfile = mutation({
     }
 
     const patchData: any = { name: args.name, about: args.about };
+    if (args.phone !== undefined) {
+      patchData.phone = args.phone;
+    }
     if (finalAvatarUrl !== undefined) {
       patchData.avatarUrl = finalAvatarUrl;
     }
