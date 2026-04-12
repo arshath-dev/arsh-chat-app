@@ -23,6 +23,15 @@ export const send = mutation({
 
     if (!me) throw new Error("User not found");
 
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation || !conversation.memberIds.includes(me._id)) {
+      throw new Error("Unauthorized access to this conversation");
+    }
+
+    if (args.body && args.body.length > 5000) {
+      throw new Error("Payload too large: message body exceeds maximum length");
+    }
+
     const msgId = await ctx.db.insert("messages", {
       conversationId: args.conversationId,
       senderId: me._id,
@@ -53,6 +62,11 @@ export const list = query({
       .unique();
 
     if (!me) return [];
+
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation || !conversation.memberIds.includes(me._id)) {
+      return []; // Fast fail silently for scraped queries
+    }
 
     const messages = await ctx.db
       .query("messages")
@@ -90,6 +104,9 @@ export const markRead = mutation({
 
     if (!me) return;
 
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation || !conversation.memberIds.includes(me._id)) return;
+
     const messages = await ctx.db
       .query("messages")
       .withIndex("by_conversationId", (q) => q.eq("conversationId", args.conversationId))
@@ -118,6 +135,12 @@ export const deleteMessage = mutation({
 
     const m = await ctx.db.get(args.messageId);
     if (!m) return;
+
+    // Verify user membership in the message's conversation
+    const conversation = await ctx.db.get(m.conversationId);
+    if (!conversation || !conversation.memberIds.includes(me._id)) {
+      throw new Error("Unauthorized access to this message");
+    }
 
     if (args.deleteType === "everyone") {
       if (m.senderId !== me._id) throw new Error("Unauthorized");
@@ -148,8 +171,20 @@ export const forwardMessage = mutation({
       
     if (!me) return;
 
+    // Verify ownership/reach of the NEW target conversations
+    const targetConvo = await ctx.db.get(args.targetConversationId);
+    if (!targetConvo || !targetConvo.memberIds.includes(me._id)) {
+      throw new Error("Unauthorized target conversation");
+    }
+
     const original = await ctx.db.get(args.originalMessageId);
     if (!original) throw new Error("Message not found");
+
+    // Verify ownership/reach of the ORIGINAL message's conversation
+    const originConvo = await ctx.db.get(original.conversationId);
+    if (!originConvo || !originConvo.memberIds.includes(me._id)) {
+      throw new Error("Unauthorized origin message access");
+    }
 
     const msgId = await ctx.db.insert("messages", {
       conversationId: args.targetConversationId,

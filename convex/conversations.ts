@@ -45,7 +45,7 @@ export const list = query({
     const convos = await ctx.db.query("conversations")
       .withIndex("by_updatedAt")
       .order("desc")
-      .collect();
+      .take(1000); // 🚨 Memory protection constraint to avoid un-paginated OOM server crashes
 
     const myConvos = convos.filter(c => c.memberIds.includes(me._id));
 
@@ -98,7 +98,9 @@ export const setTyping = mutation({
     if (!me) return;
 
     const convo = await ctx.db.get(args.conversationId);
-    if (!convo) return;
+    if (!convo || !convo.memberIds.includes(me._id)) {
+      return; // Stop unauthorized typing manipulation
+    }
 
     let typingUsers = convo.typingUsers || [];
     if (args.isTyping) {
