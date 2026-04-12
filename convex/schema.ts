@@ -6,6 +6,7 @@ export default defineSchema({
     tokenIdentifier: v.string(),
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
+    pushToken: v.optional(v.string()),
     name: v.optional(v.string()),
     avatarUrl: v.optional(v.string()),
     about: v.optional(v.string()),

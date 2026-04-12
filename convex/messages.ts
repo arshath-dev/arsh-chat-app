@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query, internal } from "./_generated/server";
 
 export const generateUploadUrl = mutation(async (ctx) => {
   return await ctx.storage.generateUploadUrl();
@@ -45,6 +45,30 @@ export const send = mutation({
       lastMessageId: msgId,
       updatedAt: Date.now(),
     });
+
+    const otherUserId = conversation.memberIds.find((id) => id !== me._id);
+    if (otherUserId) {
+      const otherUser = await ctx.db.get(otherUserId);
+      if (otherUser && otherUser.pushToken) {
+        let notificationBody = args.body;
+        if (args.type === "image") {
+          notificationBody = "📷 Sent an image";
+        } else if (args.type === "audio") {
+          notificationBody = "🎵 Sent an audio message";
+        } else if (args.type === "video") {
+          notificationBody = "🎥 Sent a video";
+        } else if (args.type === "document") {
+          notificationBody = "📄 Sent a document";
+        }
+        
+        await ctx.scheduler.runAfter(0, internal.notifications.sendPush, {
+          pushToken: otherUser.pushToken,
+          title: me.name || me.phone || "New Message",
+          body: notificationBody || "Sent an attachment",
+          data: { conversationId: args.conversationId },
+        });
+      }
+    }
 
     return msgId;
   },

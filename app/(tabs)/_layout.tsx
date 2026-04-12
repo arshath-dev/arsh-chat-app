@@ -9,6 +9,8 @@ import { useQuery, useMutation, useConvexAuth } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme() ?? 'light';
@@ -17,6 +19,7 @@ export default function TabLayout() {
   const { isAuthenticated } = useConvexAuth();
   const storeUser = useMutation(api.users.store);
   const updatePresence = useMutation(api.users.updatePresence);
+  const updatePushToken = useMutation(api.users.updatePushToken);
   const me = useQuery(api.users.me);
   const router = useRouter();
 
@@ -28,9 +31,36 @@ export default function TabLayout() {
 
   useEffect(() => {
     if (me !== undefined && me !== null) {
-      // If the user's Convex profile explicitly lacks a phone or name, hijack navigation
       if (!me.phone || !me.name) {
         router.replace('/(auth)/setup-profile' as any);
+      } else {
+        // Register for push notifications if profile is complete
+        const registerForPushNotificationsAsync = async () => {
+          if (Platform.OS === 'android') {
+            await Notifications.setNotificationChannelAsync('default', {
+              name: 'default',
+              importance: Notifications.AndroidImportance.MAX,
+            });
+          }
+          const { status: existingStatus } = await Notifications.getPermissionsAsync();
+          let finalStatus = existingStatus;
+          if (existingStatus !== 'granted') {
+            const { status } = await Notifications.requestPermissionsAsync();
+            finalStatus = status;
+          }
+          if (finalStatus !== 'granted') return;
+          
+          const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? '924dfd50-aa4d-4dd4-84b3-0790a4693983';
+          try {
+            const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+            if (token) {
+              updatePushToken({ pushToken: token }).catch(console.error);
+            }
+          } catch (e) {
+            console.error("Failed to fetch push token", e);
+          }
+        };
+        registerForPushNotificationsAsync();
       }
     }
   }, [me]);
