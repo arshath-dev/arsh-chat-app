@@ -1,0 +1,203 @@
+import { v } from "convex/values";
+import { mutation, query, internalMutation } from "./_generated/server";
+import { MutationCtx, QueryCtx } from "./_generated/server";
+
+export const store = mutation({
+  args: { email: v.string() },
+  handler: async (ctx: MutationCtx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthenticated");
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (user !== null) {
+      await ctx.db.patch(user._id, { isOnline: true, lastSeen: Date.now() });
+      return user._id;
+    }
+
+    return await ctx.db.insert("users", {
+      tokenIdentifier: identity.tokenIdentifier,
+      email: args.email,
+      isOnline: true,
+      lastSeen: Date.now(),
+      about: "Available",
+    });
+  },
+});
+
+// Called internally after successful MSG91 OTP verification
+export const storePhoneUser = internalMutation({
+  args: { phone: v.string() },
+  handler: async (ctx: MutationCtx, args) => {
+    const tokenIdentifier = `phone:${args.phone}`;
+    const existing = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", tokenIdentifier))
+      .unique();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, { isOnline: true, lastSeen: Date.now() });
+      return existing._id;
+    }
+
+    return await ctx.db.insert("users", {
+      tokenIdentifier,
+      phone: args.phone,
+      isOnline: true,
+      lastSeen: Date.now(),
+      about: "Available",
+    });
+  },
+});
+
+export const updateProfile = mutation({
+  args: { 
+    name: v.string(), 
+    about: v.string(), 
+    avatarUrl: v.optional(v.string()),
+    avatarStorageId: v.optional(v.id("_storage"))
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthenticated");
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!user) throw new Error("User not found");
+
+    let finalAvatarUrl = args.avatarUrl;
+    if (args.avatarStorageId) {
+      finalAvatarUrl = (await ctx.storage.getUrl(args.avatarStorageId)) ?? undefined;
+    }
+
+    const patchData: any = { name: args.name, about: args.about };
+    if (finalAvatarUrl !== undefined) {
+      patchData.avatarUrl = finalAvatarUrl;
+    }
+
+    await ctx.db.patch(user._id, patchData);
+  },
+});
+
+export const generateUploadUrl = mutation(async (ctx) => {
+  const identity = await ctx.auth.getUserIdentity();
+  if (!identity) throw new Error("Unauthenticated");
+  return await ctx.storage.generateUploadUrl();
+});
+
+export const me = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    return user;
+  },
+});
+
+export const getUser = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    return await ctx.db.get(args.userId);
+  },
+});
+
+export const search = query({
+  args: { searchQuery: v.string() },
+  handler: async (ctx: QueryCtx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+
+    const users = await ctx.db.query("users").take(200);
+
+    return users.filter(u =>
+      u.tokenIdentifier !== identity.tokenIdentifier &&
+      (
+        u.name?.toLowerCase().includes(args.searchQuery.toLowerCase()) ||
+        u.email?.toLowerCase().includes(args.searchQuery.toLowerCase()) ||
+        u.phone?.includes(args.searchQuery)
+      )
+    );
+  },
+});
+
+export const syncContacts = query({
+  args: { phoneNumbers: v.array(v.string()) },
+  handler: async (ctx: QueryCtx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+
+    // For better performance, we should really be iterating over indexed queries,
+    // but without an explicit Array.in() or exact filtering, we'll fetch active users
+    // or rely on a standard pass (ideal implementation would batch queries, but 
+    // a basic filter is fine for a demo. To be perfectly efficient, we can query all
+    // valid users mapped in the DB and filter natively, or since Convex limits list() 
+    // we'll run multiple lookups if list is short, or just pull 1000).
+
+    const chunkSize = 100;
+    const matchedUsers: any[] = [];
+    
+    // Efficiently batch lookups by phone if indexed (which phone isn't currently exactly strictly indexed, we'd need a by_phone index. 
+    // Let's rely on retrieving the users map).
+    // A more scalable approach in Convex is a custom index on "phone".
+    const users = await ctx.db.query("users").take(500); 
+
+    const cleanInputPhones = new Set(args.phoneNumbers.map(p => p.replace(/\D/g, '')));
+
+    return users.filter(u => {
+      if (u.tokenIdentifier === identity.tokenIdentifier) return false;
+      if (!u.phone) return false;
+      const cleanDBPhone = u.phone.replace(/\D/g, '');
+      return cleanInputPhones.has(cleanDBPhone);
+    });
+  },
+});
+
+export const updatePresence = mutation({
+  args: { isOnline: v.boolean() },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (user) {
+      const showLastSeen = user.settings?.lastSeen ?? true;
+      const patchData = showLastSeen ? { isOnline: args.isOnline, lastSeen: Date.now() } : { isOnline: false };
+      await ctx.db.patch(user._id, patchData);
+    }
+  },
+});
+
+export const updateSettings = mutation({
+  args: { readReceipts: v.boolean(), lastSeen: v.boolean() },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (user) {
+      await ctx.db.patch(user._id, {
+        settings: { readReceipts: args.readReceipts, lastSeen: args.lastSeen }
+      });
+    }
+  },
+});

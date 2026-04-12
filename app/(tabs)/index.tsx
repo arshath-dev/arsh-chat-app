@@ -1,98 +1,167 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { View, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Animated } from 'react-native';
+import { SafeGradient as LinearGradient } from '@/components/ui/SafeGradient';
+import { Colors, Radius, Spacing } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { Typography } from '@/components/ui/Typography';
+import { ChatListItem } from '@/components/chat/ChatListItem';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useQuery } from 'convex/react';
+import { api } from '../../convex/_generated/api';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const router = useRouter();
+  const theme = useColorScheme() ?? 'light';
+  
+  const rawChats = useQuery(api.conversations.list);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const formattedChats = (rawChats || []).map(c => {
+    const date = new Date(c.updatedAt);
+    const isToday = new Date().toDateString() === date.toDateString();
+    const timestamp = isToday 
+      ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+      : date.toLocaleDateString();
+
+    const name = c.otherUser?.name || c.otherUser?.email || 'Unknown';
+    let lastMessageText = 'Started a conversation';
+    if (c.lastMessage) {
+      if (c.lastMessage.type === 'text') lastMessageText = c.lastMessage.body || '';
+      else if (c.lastMessage.type === 'image') lastMessageText = '📷 Photo';
+      else if (c.lastMessage.type === 'audio') lastMessageText = '🎤 Voice Message';
+      else if (c.lastMessage.type === 'video') lastMessageText = '🎥 Video';
+      else if (c.lastMessage.type === 'document') lastMessageText = '📄 Document';
+    }
+
+    return {
+      id: c.id,
+      name,
+      avatarUrl: c.otherUser?.avatarUrl,
+      lastMessage: lastMessageText,
+      lastMessageStatus: c.lastMessageStatus,
+      timestamp,
+      unreadCount: c.unreadCount,
+      isOnline: c.otherUser?.isOnline || false,
+    };
+  });
+
+  return (
+    <View style={[styles.container, { backgroundColor: Colors[theme].background }]}>
+      {/* Premium header */}
+      <View style={[styles.header, { backgroundColor: Colors[theme].background }]}>
+        <View>
+          <Typography variant="title" weight="semiBold">Chats</Typography>
+        </View>
+        <View style={styles.headerActions}>
+          <TouchableOpacity style={[styles.headerBtn, { backgroundColor: Colors[theme].inputBg }]} onPress={() => router.push('/search')}>
+            <Ionicons name="search" size={20} color={Colors[theme].text} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {rawChats === undefined ? (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color={Colors[theme].primary} />
+        </View>
+      ) : (
+        <FlatList
+          data={formattedChats}
+          keyExtractor={item => item.id}
+          renderItem={({ item }) => <ChatListItem item={item as any} />}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <View style={[styles.emptyIcon, { backgroundColor: Colors[theme].surfaceElevated }]}>
+                <Ionicons name="chatbubble-ellipses-outline" size={48} color={Colors[theme].primary} />
+              </View>
+              <Typography variant="subheading" weight="semiBold" style={{ marginTop: 16 }}>
+                No conversations yet
+              </Typography>
+              <Typography variant="body" color="secondary" style={{ marginTop: 8, textAlign: 'center' }}>
+                Tap the button below to start chatting
+              </Typography>
+            </View>
+          }
+        />
+      )}
+
+      {/* Gradient FAB */}
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={() => router.push('/contacts')}
+        activeOpacity={0.85}
+      >
+        <LinearGradient
+          colors={Colors[theme].gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.fabGradient}
+        >
+          <Ionicons name="chatbubble-ellipses" size={26} color="#FFF" />
+        </LinearGradient>
+      </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+  },
+  header: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 60,
+    paddingBottom: 12,
+  },
+  headerActions: {
+    flexDirection: 'row',
     gap: 8,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  headerBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  loadingBox: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  list: {
+    paddingBottom: 100,
+  },
+  emptyBox: {
+    alignItems: 'center',
+    marginTop: 80,
+    paddingHorizontal: 40,
+  },
+  emptyIcon: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  fab: {
     position: 'absolute',
+    bottom: 28,
+    right: 24,
+    shadowColor: '#7C3AED',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  fabGradient: {
+    width: 60,
+    height: 60,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

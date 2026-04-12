@@ -1,24 +1,113 @@
+import { Inter_400Regular, Inter_600SemiBold, useFonts } from '@expo-google-fonts/inter';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import 'react-native-reanimated';
+import { useEffect } from 'react';
+import { LogBox } from 'react-native';
+import * as Notifications from 'expo-notifications';
+
+LogBox.ignoreLogs([
+  'Clerk: Clerk has been loaded with development keys',
+  'The native view manager for module(ExpoLinearGradient)',
+  'Unable to get the view config',
+  '[expo-av]: Expo AV has been deprecated',
+]);
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
-export const unstable_settings = {
-  anchor: '(tabs)',
-};
+import { tokenCache } from '@/utils/cache';
+import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
+import { ConvexReactClient } from 'convex/react';
+import { ConvexProviderWithAuth } from 'convex/react';
+import { useUnifiedAuth, usePhoneToken } from '@/hooks/use-unified-auth';
 
-export default function RootLayout() {
+const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL!, {
+  unsavedChangesWarning: false,
+});
+
+SplashScreen.preventAutoHideAsync();
+
+function InitialLayout() {
   const colorScheme = useColorScheme();
+  const [loaded] = useFonts({
+    Inter_400Regular,
+    Inter_600SemiBold,
+  });
+
+  const { isLoaded, isSignedIn } = useAuth();         // Clerk
+  const { phoneToken, loading: phoneLoading } = usePhoneToken(); // Phone JWT
+  const segments = useSegments();
+  const router = useRouter();
+
+  const isAuthenticated = isSignedIn === true || !!phoneToken;
+  const isReady = loaded && isLoaded && !phoneLoading;
+
+  useEffect(() => {
+    if (!isReady) return;
+
+    SplashScreen.hideAsync();
+
+    const inAuthGroup = segments[0] === '(auth)';
+
+    if (isAuthenticated && inAuthGroup) {
+      router.replace('/(tabs)' as any);
+    } else if (!isAuthenticated && !inAuthGroup) {
+      router.replace('/(auth)' as any);
+    }
+  }, [isAuthenticated, isReady, segments]);
+
+  useEffect(() => {
+    const requestPerms = async () => {
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      let finalStatus = existingStatus;
+      if (existingStatus !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+    };
+    requestPerms();
+  }, []);
+
+  if (!isReady) {
+    return null;
+  }
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="chat/[id]" />
+        <Stack.Screen name="contacts" />
+        <Stack.Screen name="search" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="media-preview" />
       </Stack>
       <StatusBar style="auto" />
     </ThemeProvider>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <ClerkProvider
+      publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
+      tokenCache={tokenCache}
+    >
+      <ConvexProviderWithAuth client={convex} useAuth={useUnifiedAuth}>
+        <InitialLayout />
+      </ConvexProviderWithAuth>
+    </ClerkProvider>
   );
 }
