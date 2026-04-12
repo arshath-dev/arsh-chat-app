@@ -59,8 +59,10 @@ export const list = query({
       .withIndex("by_conversationId", (q) => q.eq("conversationId", args.conversationId))
       .collect();
 
+    const filteredMessages = messages.filter(m => !(m.deletedFor || []).includes(me._id));
+
     return await Promise.all(
-      messages.map(async (m) => {
+      filteredMessages.map(async (m) => {
         let mediaUrl = null;
         if (m.mediaId) {
           mediaUrl = await ctx.storage.getUrl(m.mediaId);
@@ -99,4 +101,70 @@ export const markRead = mutation({
       }
     }
   },
+});
+
+export const deleteMessage = mutation({
+  args: { messageId: v.id("messages"), deleteType: v.string() }, // "me" or "everyone"
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) return;
+
+    const m = await ctx.db.get(args.messageId);
+    if (!m) return;
+
+    if (args.deleteType === "everyone") {
+      if (m.senderId !== me._id) throw new Error("Unauthorized");
+      await ctx.db.patch(m._id, { isDeleted: true });
+    } else {
+      const deletedFor = m.deletedFor || [];
+      if (!deletedFor.includes(me._id)) {
+        deletedFor.push(me._id);
+        await ctx.db.patch(m._id, { deletedFor });
+      }
+    }
+  }
+});
+
+export const forwardMessage = mutation({
+  args: { 
+    targetConversationId: v.id("conversations"), 
+    originalMessageId: v.id("messages")
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+    
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+      
+    if (!me) return;
+
+    const original = await ctx.db.get(args.originalMessageId);
+    if (!original) throw new Error("Message not found");
+
+    const msgId = await ctx.db.insert("messages", {
+      conversationId: args.targetConversationId,
+      senderId: me._id,
+      body: original.body,
+      mediaId: original.mediaId,
+      type: original.type,
+      isRead: false,
+    });
+
+    await ctx.db.patch(args.targetConversationId, {
+      lastMessageId: msgId,
+      updatedAt: Date.now(),
+    });
+
+    return msgId;
+  }
 });

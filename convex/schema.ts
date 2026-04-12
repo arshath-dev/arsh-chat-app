@@ -31,5 +31,7 @@ export default defineSchema({
     mediaId: v.optional(v.id("_storage")),
     type: v.string(), // "text" or "image"
     isRead: v.boolean(),
+    isDeleted: v.optional(v.boolean()),
+    deletedFor: v.optional(v.array(v.id("users"))),
   }).index("by_conversationId", ["conversationId"]),
 });

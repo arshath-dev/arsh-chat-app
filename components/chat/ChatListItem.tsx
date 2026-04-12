@@ -45,12 +45,13 @@ export function ChatListItem({ item }: { item: ChatItem }) {
 
         <View style={styles.messageFooter}>
           {item.lastMessageStatus && (
-            <Ionicons
-              name={item.lastMessageStatus === 'read' ? 'checkmark-done' : 'checkmark'}
-              size={14}
-              color={item.lastMessageStatus === 'read' ? Colors[theme].primary : Colors[theme].textSecondary}
-              style={{ marginRight: 4, marginTop: 1 }}
-            />
+            <Typography 
+              variant="small" 
+              weight="semiBold" 
+              style={{ marginRight: 6, color: item.lastMessageStatus === 'read' ? Colors[theme].primary : Colors[theme].textSecondary }}
+            >
+              {item.lastMessageStatus === 'read' ? 'Seen' : item.lastMessageStatus === 'delivered' ? 'Delivered' : 'Sent'}
+            </Typography>
           )}
           <Typography
             variant="small"

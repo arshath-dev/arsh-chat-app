@@ -1,31 +1,34 @@
-import { View, StyleSheet, Image, TouchableOpacity, Modal, SafeAreaView, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, Image, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Typography } from '@/components/ui/Typography';
 import { Ionicons } from '@expo/vector-icons';
 import { useState, useEffect } from 'react';
 import { Audio, Video, ResizeMode } from 'expo-av';
-import * as FileSystem from 'expo-file-system/legacy';
+import { Paths, downloadAsync } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 interface ChatBubbleProps {
+  id: string;
   message: string;
   mediaUrl?: string | null;
   type?: 'text' | 'image' | 'video' | 'audio' | 'document';
   timestamp: string;
   isSender: boolean;
   status?: 'sent' | 'delivered' | 'read';
+  isDeleted?: boolean;
+  onOptionsPress?: (msgId: string) => void;
+  onMediaPress?: (msgId: string) => void;
 }
 
-export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSender, status }: ChatBubbleProps) {
+export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, isSender, status, isDeleted, onOptionsPress, onMediaPress }: ChatBubbleProps) {
   const theme = useColorScheme() ?? 'light';
   
   const [sound, setSound] = useState<Audio.Sound | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [position, setPosition] = useState(0);
-  
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [audioSpeed, setAudioSpeed] = useState(1.0);
   const [isDownloading, setIsDownloading] = useState(false);
 
   useEffect(() => {
@@ -36,7 +39,6 @@ export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSend
     if (!mediaUrl) return;
 
     try {
-      // Configure the audio session BEFORE any playback attempt.
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
@@ -57,7 +59,7 @@ export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSend
       } else {
         const { sound: newSound } = await Audio.Sound.createAsync(
           { uri: mediaUrl },
-          { shouldPlay: false, volume: 1.0 },
+          { shouldPlay: false, volume: 1.0, rate: audioSpeed, shouldCorrectPitch: true },
           (status) => {
             if (status.isLoaded) {
               setIsPlaying(status.isPlaying);
@@ -70,7 +72,6 @@ export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSend
           }
         );
         setSound(newSound);
-        // Now that the sound object is ready, request focus & start playing.
         await newSound.playAsync();
       }
     } catch (error) {
@@ -79,9 +80,37 @@ export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSend
     }
   };
 
+  const toggleAudioSpeed = async () => {
+    const nextSpeed = audioSpeed === 1.0 ? 1.5 : audioSpeed === 1.5 ? 2.0 : 1.0;
+    setAudioSpeed(nextSpeed);
+    if (sound) {
+      await sound.setRateAsync(nextSpeed, true);
+    }
+  };
+
+  const handleLongPress = () => {
+    if (isDeleted) return;
+    onOptionsPress?.(id);
+  };
+
   const backgroundColor = isSender ? Colors[theme].bubbleSender : Colors[theme].bubbleReceiver;
   const textColor = isSender ? 'white' : 'primary';
   const playerColor = isSender ? '#FFFFFF' : Colors[theme].text;
+
+  if (isDeleted) {
+    return (
+      <View style={[styles.container, isSender ? styles.senderRow : styles.receiverRow]}>
+        <View style={[styles.bubble, { backgroundColor }, isSender ? styles.senderBubble : styles.receiverBubble]}>
+          <Typography variant="body" style={{ fontStyle: 'italic', color: isSender ? 'rgba(255,255,255,0.8)' : Colors[theme].textSecondary }}>
+            <Ionicons name="ban-outline" size={14} /> This message was deleted
+          </Typography>
+          <Typography variant="small" style={[styles.timestamp, { color: isSender ? 'rgba(255,255,255,0.6)' : Colors[theme].textSecondary, textAlign: 'right', marginTop: 4 }]}>
+            {timestamp}
+          </Typography>
+        </View>
+      </View>
+    );
+  }
 
   const renderContent = () => {
     if (type === 'audio' && mediaUrl) {
@@ -95,6 +124,11 @@ export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSend
             <View style={[styles.audioWaveBase, { backgroundColor: isSender ? 'rgba(255,255,255,0.3)' : Colors[theme].border }]} />
             <View style={[styles.audioProgBar, { width: `${prog}%`, backgroundColor: playerColor }]} />
           </View>
+          <TouchableOpacity style={styles.speedButton} onPress={toggleAudioSpeed}>
+            <Typography variant="caption" weight="semiBold" color={textColor} style={{ color: isSender ? '#FFFFFF' : Colors[theme].primary }}>
+              {audioSpeed}x
+            </Typography>
+          </TouchableOpacity>
         </View>
       );
     }
@@ -102,16 +136,23 @@ export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSend
     if (type === 'document' && mediaUrl) {
       const handleDocumentOpen = async () => {
         try {
-          setIsDownloading(true);
           const filename = message || 'downloaded_document.pdf';
           const safeFilename = filename.replace(/[\s/\\:*?"<>|]/g, '_');
-          const fileUri = (FileSystem.documentDirectory ?? FileSystem.cacheDirectory ?? '') + safeFilename;
-          const { uri } = await FileSystem.downloadAsync(mediaUrl, fileUri);
+          const fileUri = (Paths.document?.uri ?? Paths.cache?.uri ?? '') + safeFilename;
+          
+          const fileInfo = Paths.info(fileUri);
+          if (fileInfo.exists) {
+            await Sharing.shareAsync(fileUri);
+            return;
+          }
+
+          setIsDownloading(true);
+          const { uri } = await downloadAsync(mediaUrl, fileUri);
           await Sharing.shareAsync(uri);
-          setIsDownloading(false);
         } catch (e) {
-           console.error("Failed to download", e);
-           setIsDownloading(false);
+           console.error("Failed to process document", e);
+        } finally {
+          setIsDownloading(false);
         }
       };
 
@@ -123,7 +164,7 @@ export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSend
               {message || 'Document'}
             </Typography>
             <Typography variant="small" style={{ color: isSender ? 'rgba(255,255,255,0.7)' : Colors[theme].textSecondary }}>
-              {isDownloading ? 'Downloading...' : 'Tap to view'}
+              {isDownloading ? 'Downloading...' : 'Tap to open'}
             </Typography>
           </View>
           {isDownloading ? (
@@ -138,7 +179,7 @@ export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSend
     return (
       <View>
         {mediaUrl && (type === 'image' || type === 'video') && (
-          <TouchableOpacity onPress={() => setIsFullscreen(true)} activeOpacity={0.85}>
+          <TouchableOpacity onPress={() => onMediaPress?.(id)} activeOpacity={0.85}>
             {type === 'image' ? (
               <Image 
                 source={{ uri: mediaUrl }}
@@ -176,57 +217,35 @@ export function ChatBubble({ message, mediaUrl, type = 'text', timestamp, isSend
   };
 
   return (
-    <>
-      <View style={[styles.container, isSender ? styles.senderRow : styles.receiverRow]}>
-        <View style={[styles.bubble, { backgroundColor }, isSender ? styles.senderBubble : styles.receiverBubble]}>
-          {renderContent()}
+    <TouchableOpacity 
+      style={[styles.container, isSender ? styles.senderRow : styles.receiverRow]} 
+      onLongPress={handleLongPress} 
+      activeOpacity={0.85}
+      delayLongPress={300}
+    >
+      <View style={[styles.bubble, { backgroundColor }, isSender ? styles.senderBubble : styles.receiverBubble]}>
+        {renderContent()}
 
-          <View style={styles.footer}>
+        <View style={styles.footer}>
+          <Typography 
+            variant="small" 
+            style={[styles.timestamp, { color: isSender ? 'rgba(255,255,255,0.7)' : Colors[theme].textSecondary }]}
+          >
+            {timestamp}
+          </Typography>
+          
+          {isSender && status && (
             <Typography 
               variant="small" 
-              style={[styles.timestamp, { color: isSender ? 'rgba(255,255,255,0.7)' : Colors[theme].textSecondary }]}
+              weight="semiBold" 
+              style={{ marginLeft: 6, fontSize: 10, color: status === 'read' ? '#60A5FA' : 'rgba(255,255,255,0.7)' }}
             >
-              {timestamp}
+              {status === 'read' ? 'Seen' : status === 'delivered' ? 'Delivered' : 'Sent'}
             </Typography>
-            
-            {isSender && status && (
-              <Ionicons 
-                name={status === 'sent' ? 'checkmark' : 'checkmark-done'} 
-                size={14} 
-                color={status === 'read' ? '#60A5FA' : 'rgba(255,255,255,0.7)'} 
-                style={styles.statusIcon}
-              />
-            )}
-          </View>
+          )}
         </View>
       </View>
-
-      <Modal visible={isFullscreen} transparent={true} animationType="fade" onRequestClose={() => setIsFullscreen(false)}>
-        <View style={styles.fullscreenModal}>
-          <SafeAreaView style={{ flex: 1 }}>
-            <View style={styles.modalHeader}>
-              <TouchableOpacity onPress={() => setIsFullscreen(false)} style={styles.closeButton}>
-                 <Ionicons name="close" size={32} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
-            <View style={styles.fullscreenContent}>
-               {mediaUrl && type === 'image' && (
-                 <Image source={{ uri: mediaUrl }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
-               )}
-               {mediaUrl && type === 'video' && (
-                 <Video
-                   source={{ uri: mediaUrl }}
-                   style={{ width: '100%', height: '100%' }}
-                   resizeMode={ResizeMode.CONTAIN}
-                   useNativeControls
-                   shouldPlay
-                 />
-               )}
-            </View>
-          </SafeAreaView>
-        </View>
-      </Modal>
-    </>
+    </TouchableOpacity>
   );
 }
 
@@ -269,19 +288,17 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 12,
   },
-  statusIcon: {
-    marginLeft: 4,
-  },
   audioContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    width: 200,
+    width: 220,
     paddingVertical: 4,
   },
   audioWaveContainer: {
     flex: 1,
     height: 30,
     marginLeft: 8,
+    marginRight: 8,
     justifyContent: 'center',
   },
   audioWaveBase: {
@@ -296,6 +313,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     zIndex: 2,
+  },
+  speedButton: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 8,
   },
   documentContainer: {
     flexDirection: 'row',
@@ -325,25 +348,5 @@ const styles = StyleSheet.create({
     position: 'absolute',
     backgroundColor: 'rgba(0,0,0,0.3)',
     borderRadius: 24,
-  },
-  fullscreenModal: {
-    flex: 1,
-    backgroundColor: '#000000',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    padding: 16,
-    zIndex: 10,
-  },
-  closeButton: {
-    padding: 8,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 20,
-  },
-  fullscreenContent: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
 });

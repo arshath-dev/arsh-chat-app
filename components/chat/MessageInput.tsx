@@ -1,4 +1,4 @@
-import { View, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Alert, Modal } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,7 +27,14 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, d
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordDuration, setRecordDuration] = useState(0);
+  const [isAttachmentOpen, setIsAttachmentOpen] = useState(false);
+  const [showVoiceToast, setShowVoiceToast] = useState(false);
   const isPressingRef = useRef(false);
+
+  const displayVoiceToast = () => {
+    setShowVoiceToast(true);
+    setTimeout(() => setShowVoiceToast(false), 2000);
+  };
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval>;
@@ -77,7 +84,7 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, d
       
       if (!isPressingRef.current) {
          await newRecording.stopAndUnloadAsync().catch(()=>{});
-         Alert.alert('Voice Message', 'Hold down the microphone button to record.');
+         displayVoiceToast();
          return;
       }
 
@@ -108,7 +115,7 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, d
         await onSendAudio(uri);
         setIsUploading(false);
       } else if (recordDuration < 1) {
-         Alert.alert('Voice Message', 'Hold down the microphone button to record.');
+         displayVoiceToast();
       }
       setRecording(null);
       if (onTyping) onTyping(false);
@@ -121,44 +128,36 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, d
 
   const handlePickMedia = () => {
     if (!onSendMedia) return;
-    Alert.alert(
-      'Attach File',
-      'Choose what to send',
-      [
-        {
-          text: 'Photo or Video',
-          onPress: async () => {
-            let result = await ImagePicker.launchImageLibraryAsync({
-              mediaTypes: ['images', 'videos'],
-              allowsEditing: true,
-              quality: 0.8,
-            });
-            if (!result.canceled) {
-              const asset = result.assets[0];
-              setIsUploading(true);
-              await onSendMedia(asset.uri, asset.type === 'video' ? 'video' : 'image');
-              setIsUploading(false);
-            }
-          }
-        },
-        {
-          text: 'Document',
-          onPress: async () => {
-             let result = await DocumentPicker.getDocumentAsync({
-               type: '*/*',
-               copyToCacheDirectory: true,
-             });
-             if (!result.canceled) {
-               const doc = result.assets[0];
-               setIsUploading(true);
-               await onSendMedia(doc.uri, 'document', doc.name);
-               setIsUploading(false);
-             }
-          }
-        },
-        { text: 'Cancel', style: 'cancel' }
-      ]
-    );
+    setIsAttachmentOpen(true);
+  };
+
+  const handleSelectPhoto = async () => {
+    setIsAttachmentOpen(false);
+    let result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images', 'videos'],
+      allowsEditing: true,
+      quality: 0.8,
+    });
+    if (!result.canceled && onSendMedia) {
+      const asset = result.assets[0];
+      setIsUploading(true);
+      await onSendMedia(asset.uri, asset.type === 'video' ? 'video' : 'image');
+      setIsUploading(false);
+    }
+  };
+
+  const handleSelectDocument = async () => {
+    setIsAttachmentOpen(false);
+    let result = await DocumentPicker.getDocumentAsync({
+      type: '*/*',
+      copyToCacheDirectory: true,
+    });
+    if (!result.canceled && onSendMedia) {
+      const doc = result.assets[0];
+      setIsUploading(true);
+      await onSendMedia(doc.uri, 'document', doc.name);
+      setIsUploading(false);
+    }
   };
 
   const handleChangeText = (val: string) => {
@@ -223,6 +222,12 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, d
         </TouchableOpacity>
       )}
       
+      {showVoiceToast && (
+        <View style={styles.voiceToast}>
+          <Typography variant="small" style={{ color: '#FFFFFF' }}>Hold down to record</Typography>
+        </View>
+      )}
+
       {renderInputArea()}
 
       <TouchableOpacity 
@@ -239,6 +244,37 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, d
           style={text.length > 0 ? { marginLeft: 4 } : {}}
         />
       </TouchableOpacity>
+
+      {/* Custom Attachment Bottom Sheet */}
+      <Modal visible={isAttachmentOpen} transparent animationType="fade" onRequestClose={() => setIsAttachmentOpen(false)}>
+         <TouchableOpacity style={styles.modalBgOptions} activeOpacity={1} onPress={() => setIsAttachmentOpen(false)}>
+            <View style={[styles.optionsContent, { backgroundColor: Colors[theme].surface }]} onStartShouldSetResponder={() => true}>
+               <View style={styles.dragHandle} />
+               
+               <Typography variant="subheading" weight="semiBold" style={{ textAlign: 'center', marginBottom: 16 }}>
+                 Choose Attachment
+               </Typography>
+
+               <TouchableOpacity style={styles.optionRow} onPress={handleSelectPhoto}>
+                 <View style={[styles.iconCircle, { backgroundColor: '#3B82F6' }]}>
+                   <Ionicons name="images" size={24} color="#FFFFFF" />
+                 </View>
+                 <Typography variant="body" weight="semiBold" style={styles.optionText}>Photo or Video</Typography>
+               </TouchableOpacity>
+
+               <TouchableOpacity style={styles.optionRow} onPress={handleSelectDocument}>
+                 <View style={[styles.iconCircle, { backgroundColor: '#8B5CF6' }]}>
+                   <Ionicons name="document-text" size={24} color="#FFFFFF" />
+                 </View>
+                 <Typography variant="body" weight="semiBold" style={styles.optionText}>Document</Typography>
+               </TouchableOpacity>
+
+               <TouchableOpacity style={[styles.optionRow, { borderBottomWidth: 0, marginTop: 8, justifyContent: 'center' }]} onPress={() => setIsAttachmentOpen(false)}>
+                 <Typography variant="body" weight="semiBold" style={{ color: Colors[theme].textSecondary }}>Cancel</Typography>
+               </TouchableOpacity>
+            </View>
+         </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -284,5 +320,53 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 4,
+  },
+  modalBgOptions: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  optionsContent: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingBottom: 36,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+  },
+  dragHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(150,150,150,0.3)',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(150,150,150,0.1)',
+  },
+  iconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  optionText: {
+    marginLeft: 16,
+    fontSize: 16,
+  },
+  voiceToast: {
+    position: 'absolute',
+    top: -24,
+    right: 16,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    zIndex: 100,
   },
 });
