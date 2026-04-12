@@ -153,13 +153,17 @@ export const syncContacts = query({
     // A more scalable approach in Convex is a custom index on "phone".
     const users = await ctx.db.query("users").take(500); 
 
-    const cleanInputPhones = new Set(args.phoneNumbers.map(p => p.replace(/\D/g, '')));
+    const cleanInputPhones = new Set(args.phoneNumbers.map(p => {
+      const clean = p.replace(/\D/g, '');
+      return clean.length >= 10 ? clean.slice(-10) : clean;
+    }));
 
     return users.filter(u => {
       if (u.tokenIdentifier === identity.tokenIdentifier) return false;
       if (!u.phone) return false;
       const cleanDBPhone = u.phone.replace(/\D/g, '');
-      return cleanInputPhones.has(cleanDBPhone);
+      const last10 = cleanDBPhone.length >= 10 ? cleanDBPhone.slice(-10) : cleanDBPhone;
+      return cleanInputPhones.has(last10);
     });
   },
 });
