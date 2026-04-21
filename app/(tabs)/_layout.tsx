@@ -31,7 +31,7 @@ export default function TabLayout() {
 
   useEffect(() => {
     if (me !== undefined && me !== null) {
-      if (!me.phone || !me.name) {
+      if (!me.name) {
         router.replace('/(auth)/setup-profile' as any);
       } else {
         // Register for push notifications if profile is complete

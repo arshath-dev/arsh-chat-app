@@ -1,4 +1,5 @@
-import { View, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Animated } from 'react-native';
+import { View, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Animated, RefreshControl } from 'react-native';
+import { useState } from 'react';
 import { SafeGradient as LinearGradient } from '@/components/ui/SafeGradient';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -14,6 +15,16 @@ export default function HomeScreen() {
   const theme = useColorScheme() ?? 'light';
   
   const rawChats = useQuery(api.conversations.list);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    // Since Convex streams data instantly, there's no native 'refetch' 
+    // needed, but we simulate a 1-second delay for user feedback.
+    setTimeout(() => {
+      setRefreshing(false);
+    }, 1000);
+  };
 
   const formattedChats = (rawChats || []).map(c => {
     const date = new Date(c.updatedAt);
@@ -69,6 +80,14 @@ export default function HomeScreen() {
           renderItem={({ item }) => <ChatListItem item={item as any} />}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={[Colors[theme].primary]}
+              tintColor={Colors[theme].primary}
+            />
+          }
           ListEmptyComponent={
             <View style={styles.emptyBox}>
               <View style={[styles.emptyIcon, { backgroundColor: Colors[theme].surfaceElevated }]}>

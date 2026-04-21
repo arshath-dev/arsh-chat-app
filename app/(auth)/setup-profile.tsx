@@ -1,6 +1,6 @@
 import { View, StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import * as ImagePicker from 'expo-image-picker';
+import { useUser } from '@clerk/clerk-expo';
 
 export default function SetupProfileScreen() {
   const router = useRouter();
@@ -19,9 +20,16 @@ export default function SetupProfileScreen() {
   const [about, setAbout] = useState('Available');
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { user } = useUser();
   
   const updateProfile = useMutation(api.users.updateProfile);
   const generateUploadUrl = useMutation(api.users.generateUploadUrl);
+
+  useEffect(() => {
+    if (user?.primaryEmailAddress && !name) {
+      setName(user.primaryEmailAddress.emailAddress.split('@')[0]);
+    }
+  }, [user]);
 
   const handlePickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
@@ -125,7 +133,7 @@ export default function SetupProfileScreen() {
         <Button 
           label={loading ? "Saving..." : "Save & Continue"} 
           onPress={handleSave} 
-          disabled={name.length < 2 || phone.replace(/\D/g, '').length < 10 || loading}
+          disabled={name.length < 2 || loading}
           style={styles.button}
         />
       </View>

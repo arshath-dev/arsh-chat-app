@@ -1,4 +1,5 @@
-import { View, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Modal } from 'react-native';
+import { useState } from 'react';
 import { SafeGradient as LinearGradient } from '@/components/ui/SafeGradient';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -37,7 +38,14 @@ export default function SettingsScreen() {
     },
   ];
 
-  const handleLogout = async () => {
+  const [logoutModalVisible, setLogoutModalVisible] = useState(false);
+
+  const handleLogout = () => {
+    setLogoutModalVisible(true);
+  };
+
+  const confirmLogout = async () => {
+    setLogoutModalVisible(false);
     await signOut();
   };
 
@@ -129,6 +137,36 @@ export default function SettingsScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* Logout Confirmation Modal */}
+      <Modal
+        visible={logoutModalVisible}
+        transparent={true}
+        animationType="fade"
+      >
+        <View style={styles.modalBg}>
+          <View style={[styles.modalBox, { backgroundColor: Colors[theme].surface }]}>
+            <Typography variant="heading" weight="semiBold">Log out</Typography>
+            <Typography variant="body" color="secondary" style={styles.modalSub}>
+              Are you sure you want to log out of your account?
+            </Typography>
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtnCancel, { backgroundColor: Colors[theme].inputBg }]}
+                onPress={() => setLogoutModalVisible(false)}
+              >
+                <Typography color="primary" weight="semiBold">Cancel</Typography>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtnConfirm, { backgroundColor: Colors[theme].error }]}
+                onPress={confirmLogout}
+              >
+                <Typography color="surface" weight="semiBold">Log out</Typography>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -204,5 +242,45 @@ const styles = StyleSheet.create({
     marginTop: 28,
     padding: 16,
     borderRadius: Radius.lg,
+  },
+  modalBg: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalBox: {
+    width: '100%',
+    borderRadius: Radius.xl,
+    padding: 24,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  modalSub: {
+    marginTop: 8,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  modalBtnCancel: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+  },
+  modalBtnConfirm: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: Radius.md,
+    alignItems: 'center',
   },
 });
