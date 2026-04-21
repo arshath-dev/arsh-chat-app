@@ -161,7 +161,7 @@ export default function SettingsScreen() {
                 style={[styles.modalBtnConfirm, { backgroundColor: Colors[theme].error }]}
                 onPress={confirmLogout}
               >
-                <Typography color="surface" weight="semiBold">Log out</Typography>
+                <Typography color="white" weight="semiBold">Log out</Typography>
               </TouchableOpacity>
             </View>
           </View>
