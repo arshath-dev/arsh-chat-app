@@ -13,11 +13,12 @@ interface MessageInputProps {
   onSendText?: (text: string) => void;
   onSendMedia?: (uri: string, type: 'image' | 'video' | 'document', name?: string) => Promise<void>;
   onSendAudio?: (uri: string) => Promise<void>;
+  onSendCode?: (code: string) => Promise<void>;
   onTyping?: (isTyping: boolean) => void;
   disabled?: boolean;
 }
 
-export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, disabled }: MessageInputProps) {
+export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode, onTyping, disabled }: MessageInputProps) {
   const theme = useColorScheme() ?? 'light';
   const insets = useSafeAreaInsets();
   
@@ -28,6 +29,8 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, d
   const [isRecording, setIsRecording] = useState(false);
   const [recordDuration, setRecordDuration] = useState(0);
   const [isAttachmentOpen, setIsAttachmentOpen] = useState(false);
+  const [isCodeEditorOpen, setIsCodeEditorOpen] = useState(false);
+  const [codeSnippet, setCodeSnippet] = useState('');
   const [showVoiceToast, setShowVoiceToast] = useState(false);
   const isPressingRef = useRef(false);
 
@@ -167,6 +170,16 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, d
     }
   };
 
+  const handleSendCode = async () => {
+    if (codeSnippet.trim().length > 0 && onSendCode) {
+      setIsUploading(true);
+      await onSendCode(codeSnippet.trim());
+      setIsUploading(false);
+      setCodeSnippet('');
+      setIsCodeEditorOpen(false);
+    }
+  };
+
   const renderInputArea = () => {
     if (isRecording) {
       const mins = Math.floor(recordDuration / 60);
@@ -269,11 +282,45 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onTyping, d
                  <Typography variant="body" weight="semiBold" style={styles.optionText}>Document</Typography>
                </TouchableOpacity>
 
+               <TouchableOpacity style={styles.optionRow} onPress={() => { setIsAttachmentOpen(false); setIsCodeEditorOpen(true); }}>
+                 <View style={[styles.iconCircle, { backgroundColor: '#10B981' }]}>
+                   <Ionicons name="code-slash" size={24} color="#FFFFFF" />
+                 </View>
+                 <Typography variant="body" weight="semiBold" style={styles.optionText}>Code Snippet</Typography>
+               </TouchableOpacity>
+
                <TouchableOpacity style={[styles.optionRow, { borderBottomWidth: 0, marginTop: 8, justifyContent: 'center' }]} onPress={() => setIsAttachmentOpen(false)}>
                  <Typography variant="body" weight="semiBold" style={{ color: Colors[theme].textSecondary }}>Cancel</Typography>
                </TouchableOpacity>
             </View>
          </TouchableOpacity>
+      </Modal>
+
+      {/* Code Editor Modal */}
+      <Modal visible={isCodeEditorOpen} animationType="slide" onRequestClose={() => setIsCodeEditorOpen(false)}>
+        <View style={[styles.codeEditorContainer, { backgroundColor: Colors[theme].background, paddingTop: insets.top }]}>
+          <View style={[styles.codeEditorHeader, { backgroundColor: Colors[theme].surface }]}>
+            <TouchableOpacity onPress={() => setIsCodeEditorOpen(false)} style={styles.codeHeaderButton}>
+              <Typography variant="body" color="primary">Cancel</Typography>
+            </TouchableOpacity>
+            <Typography variant="subheading" weight="semiBold">New Snippet</Typography>
+            <TouchableOpacity onPress={handleSendCode} style={styles.codeHeaderButton} disabled={isUploading || codeSnippet.trim().length === 0}>
+              {isUploading ? <ActivityIndicator size="small" color={Colors[theme].primary} /> : <Typography variant="body" weight="semiBold" style={{ color: codeSnippet.trim().length === 0 ? Colors[theme].textSecondary : Colors[theme].primary }}>Send</Typography>}
+            </TouchableOpacity>
+          </View>
+          <TextInput
+            style={[styles.codeEditorInput, { backgroundColor: theme === 'dark' ? '#1E1E1E' : '#2D2D2D', color: '#D4D4D4' }]}
+            placeholder="Paste or write your code here..."
+            placeholderTextColor="#808080"
+            value={codeSnippet}
+            onChangeText={setCodeSnippet}
+            multiline
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            textAlignVertical="top"
+          />
+        </View>
       </Modal>
     </View>
   );
@@ -368,5 +415,27 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 16,
     zIndex: 100,
+  },
+  codeEditorContainer: {
+    flex: 1,
+  },
+  codeEditorHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(150,150,150,0.2)',
+  },
+  codeHeaderButton: {
+    paddingVertical: 8,
+    minWidth: 60,
+  },
+  codeEditorInput: {
+    flex: 1,
+    padding: 16,
+    fontFamily: 'monospace',
+    fontSize: 14,
   },
 });

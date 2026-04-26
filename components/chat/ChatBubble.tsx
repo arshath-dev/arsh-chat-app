@@ -8,12 +8,14 @@ import { Audio, Video, ResizeMode } from 'expo-av';
 import { Paths } from 'expo-file-system';
 import { downloadAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import * as Linking from 'expo-linking';
+import SyntaxHighlighter from 'react-native-syntax-highlighter';
 
 interface ChatBubbleProps {
   id: string;
   message: string;
   mediaUrl?: string | null;
-  type?: 'text' | 'image' | 'video' | 'audio' | 'document';
+  type?: 'text' | 'image' | 'video' | 'audio' | 'document' | 'code';
   timestamp: string;
   isSender: boolean;
   status?: 'sent' | 'delivered' | 'read';
@@ -176,6 +178,24 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
         </TouchableOpacity>
       );
     }
+
+    if (type === 'code' && message) {
+      return (
+        <View style={styles.codeMessageContainer}>
+          <View style={styles.codeHeader}>
+            <Ionicons name="code-slash" size={14} color="rgba(255,255,255,0.7)" />
+            <Typography variant="small" style={{ color: 'rgba(255,255,255,0.7)', marginLeft: 6 }}>code snippet</Typography>
+          </View>
+          <SyntaxHighlighter
+            customStyle={{ padding: 12, margin: 0, borderRadius: 8, backgroundColor: '#1E1E1E' }}
+            fontSize={12}
+            highlighter={"hljs"}
+          >
+            {message}
+          </SyntaxHighlighter>
+        </View>
+      );
+    }
     
     return (
       <View>
@@ -204,13 +224,25 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
           </TouchableOpacity>
         )}
         
-        {message && type !== 'document' ? (
+        {message && type !== 'document' && type !== 'code' ? (
           <Typography 
             variant="body" 
-            color={textColor} 
             style={{ color: isSender ? '#FFFFFF' : Colors[theme].text }}
           >
-            {message}
+            {message.split(/(https?:\/\/[^\s]+)/g).map((part, index) => {
+              if (part.match(/(https?:\/\/[^\s]+)/g)) {
+                return (
+                   <Typography 
+                     key={index} 
+                     style={{ color: isSender ? '#BBDEFB' : Colors[theme].primary, textDecorationLine: 'underline' }} 
+                     onPress={() => Linking.openURL(part)}
+                   >
+                     {part}
+                   </Typography>
+                );
+              }
+              return part;
+            })}
           </Typography>
         ) : null}
       </View>
@@ -229,20 +261,18 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
 
         <View style={styles.footer}>
           <Typography 
-            variant="small" 
             style={[styles.timestamp, { color: isSender ? 'rgba(255,255,255,0.7)' : Colors[theme].textSecondary }]}
           >
             {timestamp}
           </Typography>
           
           {isSender && status && (
-            <Typography 
-              variant="small" 
-              weight="semiBold" 
-              style={{ marginLeft: 6, fontSize: 10, color: status === 'read' ? '#60A5FA' : 'rgba(255,255,255,0.7)' }}
-            >
-              {status === 'read' ? 'Seen' : status === 'delivered' ? 'Delivered' : 'Sent'}
-            </Typography>
+            <Ionicons 
+              name={status === 'sent' ? 'checkmark' : 'checkmark-done'} 
+              size={14} 
+              color={status === 'read' ? '#60A5FA' : 'rgba(255,255,255,0.7)'} 
+              style={{ marginLeft: 4, marginTop: 1 }}
+            />
           )}
         </View>
       </View>
@@ -286,7 +316,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   timestamp: {
-    fontSize: 10,
+    fontSize: 9,
+    fontFamily: 'Inter_400Regular',
     lineHeight: 12,
   },
   audioContainer: {
@@ -349,5 +380,18 @@ const styles = StyleSheet.create({
     position: 'absolute',
     backgroundColor: 'rgba(0,0,0,0.3)',
     borderRadius: 24,
+  },
+  codeMessageContainer: {
+    width: 250,
+    backgroundColor: '#1E1E1E',
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  codeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#2D2D2D',
   },
 });

@@ -59,6 +59,14 @@ export default function ChatScreen() {
     });
   };
 
+  const handleSendCode = async (code: string) => {
+    await sendMessage({
+      conversationId: id as any,
+      type: 'code',
+      body: code,
+    });
+  };
+
   const handleSendMedia = async (uri: string, type: 'image' | 'video' | 'document', name?: string) => {
     try {
       const uploadUrl = await generateUploadUrl();
@@ -202,7 +210,7 @@ export default function ChatScreen() {
         )}
       </ImageBackground>
 
-      <MessageInput onSendText={handleSendText} onSendMedia={handleSendMedia} onSendAudio={handleSendAudio} onTyping={handleTyping} disabled={convo === undefined} />
+      <MessageInput onSendText={handleSendText} onSendCode={handleSendCode} onSendMedia={handleSendMedia} onSendAudio={handleSendAudio} onTyping={handleTyping} disabled={convo === undefined} />
 
       {/* Forward Modal */}
       <Modal visible={!!forwardingMsgId} transparent animationType="slide" onRequestClose={() => setForwardingMsgId(null)}>
