@@ -11,9 +11,11 @@ import { useUser } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme() ?? 'light';
+  const insets = useSafeAreaInsets();
 
   const { user } = useUser();
   const { isAuthenticated } = useConvexAuth();
@@ -91,8 +93,9 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: Colors[colorScheme].surface,
           borderTopWidth: 0,
-          height: Platform.OS === 'ios' ? 88 : 68,
+          height: (Platform.OS === 'ios' ? 88 : 68) + insets.bottom,
           paddingTop: 8,
+          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
           shadowColor: Colors[colorScheme].cardShadow,
           shadowOffset: { width: 0, height: -4 },
           shadowOpacity: 1,
