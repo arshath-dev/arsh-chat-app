@@ -1,186 +1,253 @@
-import { View, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Animated, RefreshControl } from 'react-native';
-import { useState } from 'react';
-import { SafeGradient as LinearGradient } from '@/components/ui/SafeGradient';
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import {
+  View, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity,
+  RefreshControl, Animated
+} from 'react-native';
+import { useState, useRef } from 'react';
+import { Colors, Radius } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Typography } from '@/components/ui/Typography';
 import { ChatListItem } from '@/components/chat/ChatListItem';
+import { ConversationActionSheet } from '@/components/chat/ConversationActionSheet';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useQuery } from 'convex/react';
 import { api } from '../../convex/_generated/api';
+import { SafeGradient as LinearGradient } from '@/components/ui/SafeGradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
   const router = useRouter();
   const theme = useColorScheme() ?? 'light';
-  
+  const insets = useSafeAreaInsets();
+
   const rawChats = useQuery(api.conversations.list);
+  const me = useQuery(api.users.me);
   const [refreshing, setRefreshing] = useState(false);
+  const [selectedChat, setSelectedChat] = useState<any | null>(null);
+  const scrollY = useRef(new Animated.Value(0)).current;
 
   const onRefresh = () => {
     setRefreshing(true);
-    // Since Convex streams data instantly, there's no native 'refetch' 
-    // needed, but we simulate a 1-second delay for user feedback.
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 1000);
+    setTimeout(() => setRefreshing(false), 1000);
   };
 
-  const formattedChats = (rawChats || []).map(c => {
-    const date = new Date(c.updatedAt);
+  const formattedChats = (rawChats || []).filter(Boolean).map(c => {
+    const chat = c!;
+    const date = new Date(chat.updatedAt);
     const isToday = new Date().toDateString() === date.toDateString();
-    const timestamp = isToday 
-      ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+    const timestamp = isToday
+      ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       : date.toLocaleDateString();
 
-    const name = c.otherUser?.name || c.otherUser?.email || 'Unknown';
-    let lastMessageText = 'Started a conversation';
-    if (c.lastMessage) {
-      if (c.lastMessage.type === 'text') lastMessageText = c.lastMessage.body || '';
-      else if (c.lastMessage.type === 'image') lastMessageText = '📷 Photo';
-      else if (c.lastMessage.type === 'audio') lastMessageText = '🎤 Voice Message';
-      else if (c.lastMessage.type === 'video') lastMessageText = '🎥 Video';
-      else if (c.lastMessage.type === 'document') lastMessageText = '📄 Document';
+    // Always a non-null string
+    const name: string = chat.isGroup
+      ? (chat.groupName || 'Group')
+      : (chat.otherUser?.name || chat.otherUser?.email || 'Unknown');
+    const avatarUrl = chat.isGroup ? chat.groupAvatar : (chat.otherUser?.avatarUrl ?? undefined);
+
+    let lastMessageText = chat.isGroup ? 'Group created' : 'Started a conversation';
+    if (chat.lastMessage) {
+      if (chat.lastMessage.type === 'text') lastMessageText = chat.lastMessage.body || '';
+      else if (chat.lastMessage.type === 'image') lastMessageText = '📷 Photo';
+      else if (chat.lastMessage.type === 'audio') lastMessageText = '🎤 Voice message';
+      else if (chat.lastMessage.type === 'video') lastMessageText = '🎥 Video';
+      else if (chat.lastMessage.type === 'document') lastMessageText = '📄 Document';
     }
 
     return {
-      id: c.id,
+      id: chat.id,
       name,
-      avatarUrl: c.otherUser?.avatarUrl,
+      avatarUrl,
       lastMessage: lastMessageText,
-      lastMessageStatus: c.lastMessageStatus,
+      lastMessageStatus: chat.lastMessageStatus,
       timestamp,
-      unreadCount: c.unreadCount,
-      isOnline: c.otherUser?.isOnline || false,
+      unreadCount: chat.unreadCount,
+      isOnline: chat.isGroup ? false : (chat.otherUser?.isOnline || false),
+      isGroup: chat.isGroup,
+      isMuted: (me?.mutedConversations || []).includes(chat.id as any),
     };
   });
 
+  const headerBg = scrollY.interpolate({
+    inputRange: [0, 60],
+    outputRange: ['transparent', Colors[theme].surface],
+    extrapolate: 'clamp',
+  });
+
+  const greeting = (() => {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning ☀️';
+    if (h < 17) return 'Good afternoon 🌤️';
+    return 'Good evening 🌙';
+  })();
+
   return (
     <View style={[styles.container, { backgroundColor: Colors[theme].background }]}>
-      {/* Premium header */}
-      <View style={[styles.header, { backgroundColor: Colors[theme].background }]}>
+      {/* Sticky animated header */}
+      <Animated.View style={[styles.header, { paddingTop: insets.top + 12, backgroundColor: headerBg }]}>
         <View>
-          <Typography variant="title" weight="semiBold">Chats</Typography>
+          <Typography variant="caption" color="secondary" style={styles.greeting}>{greeting}</Typography>
+          <Typography variant="title" weight="semiBold" style={styles.title}>
+            {me?.name ? `Hey, ${me.name.split(' ')[0]} 👋` : 'Chats'}
+          </Typography>
         </View>
         <View style={styles.headerActions}>
-          <TouchableOpacity style={[styles.headerBtn, { backgroundColor: Colors[theme].inputBg }]} onPress={() => router.push('/search')}>
-            <Ionicons name="search" size={20} color={Colors[theme].text} />
+          <TouchableOpacity
+            style={[styles.iconBtn, { backgroundColor: Colors[theme].surfaceElevated }]}
+            onPress={() => router.push('/group/create')}
+          >
+            <Ionicons name="people-outline" size={20} color={Colors[theme].primary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.iconBtn, { backgroundColor: Colors[theme].surfaceElevated }]}
+            onPress={() => router.push('/search')}
+          >
+            <Ionicons name="search" size={20} color={Colors[theme].primary} />
           </TouchableOpacity>
         </View>
-      </View>
+      </Animated.View>
 
       {rawChats === undefined ? (
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color={Colors[theme].primary} />
         </View>
       ) : (
-        <FlatList
+        <Animated.FlatList
           data={formattedChats}
           keyExtractor={item => item.id}
-          renderItem={({ item }) => <ChatListItem item={item as any} />}
-          contentContainerStyle={styles.list}
+          renderItem={({ item }) => (
+            <ChatListItem
+              item={item as any}
+              onLongPress={(it) => setSelectedChat(it)}
+            />
+          )}
+          contentContainerStyle={[styles.list, { paddingTop: insets.top + 80 }]}
           showsVerticalScrollIndicator={false}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
+          scrollEventThrottle={16}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              colors={[Colors[theme].primary]}
+              colors={[Colors[theme].hype, Colors[theme].primary]}
               tintColor={Colors[theme].primary}
+              progressViewOffset={insets.top + 80}
             />
           }
+          ListHeaderComponent={
+            me?.archivedConversations?.length ? (
+              <TouchableOpacity
+                style={[styles.archivedRow, { backgroundColor: Colors[theme].surfaceElevated }]}
+                onPress={() => router.push('/archived')}
+              >
+                <View style={[styles.archiveIcon, { backgroundColor: Colors[theme].primary + '20' }]}>
+                  <Ionicons name="archive-outline" size={18} color={Colors[theme].primary} />
+                </View>
+                <Typography variant="body" weight="semiBold" style={{ flex: 1 }}>
+                  Archived Chats
+                </Typography>
+                <Typography variant="small" color="secondary">
+                  {me.archivedConversations.length}
+                </Typography>
+                <Ionicons name="chevron-forward" size={16} color={Colors[theme].textSecondary} style={{ marginLeft: 6 }} />
+              </TouchableOpacity>
+            ) : null
+          }
           ListEmptyComponent={
-            <View style={styles.emptyBox}>
-              <View style={[styles.emptyIcon, { backgroundColor: Colors[theme].surfaceElevated }]}>
-                <Ionicons name="chatbubble-ellipses-outline" size={48} color={Colors[theme].primary} />
+            <View style={styles.emptyState}>
+              <View style={[styles.emptyIconWrap, { backgroundColor: Colors[theme].surfaceElevated }]}>
+                <Typography style={styles.emptyEmoji}>💬</Typography>
               </View>
-              <Typography variant="subheading" weight="semiBold" style={{ marginTop: 16 }}>
+              <Typography variant="heading" weight="semiBold" style={styles.emptyTitle}>
                 No conversations yet
               </Typography>
-              <Typography variant="body" color="secondary" style={{ marginTop: 8, textAlign: 'center' }}>
-                Tap the button below to start chatting
+              <Typography variant="body" color="secondary" style={styles.emptySubtitle}>
+                Head to Discover to find friends and start chatting! 🔥
               </Typography>
+              <TouchableOpacity
+                style={[styles.emptyBtn, { backgroundColor: Colors[theme].primary }]}
+                onPress={() => router.push('/(tabs)/discover')}
+              >
+                <Ionicons name="compass" size={16} color="#FFF" />
+                <Typography variant="small" weight="semiBold" style={{ color: '#FFF', marginLeft: 6 }}>
+                  Go to Discover
+                </Typography>
+              </TouchableOpacity>
             </View>
           }
         />
       )}
 
-      {/* Gradient FAB */}
+      {/* Floating new group button */}
       <TouchableOpacity
-        style={styles.fab}
-        onPress={() => router.push('/contacts')}
+        style={[styles.fab]}
+        onPress={() => router.push('/group/create')}
         activeOpacity={0.85}
       >
         <LinearGradient
           colors={Colors[theme].gradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
           style={styles.fabGradient}
         >
-          <Ionicons name="chatbubble-ellipses" size={26} color="#FFF" />
+          <Ionicons name="people" size={22} color="#FFF" />
         </LinearGradient>
       </TouchableOpacity>
+
+      {/* Long-press action sheet */}
+      <ConversationActionSheet
+        item={selectedChat}
+        onClose={() => setSelectedChat(null)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   header: {
-    flexDirection: 'row',
+    position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10,
+    flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 12,
+    paddingHorizontal: 20, paddingBottom: 12,
   },
-  headerActions: {
-    flexDirection: 'row',
-    gap: 8,
+  greeting: { marginBottom: 2, textTransform: 'uppercase', letterSpacing: 0.8, fontSize: 11 },
+  title: { lineHeight: 30 },
+  headerActions: { flexDirection: 'row', gap: 10 },
+  iconBtn: {
+    width: 40, height: 40, borderRadius: 20,
+    justifyContent: 'center', alignItems: 'center',
   },
-  headerBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
+  loadingBox: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  list: { paddingBottom: 100 },
+  archivedRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    marginHorizontal: 16, marginBottom: 8,
+    paddingHorizontal: 16, paddingVertical: 14,
+    borderRadius: 16,
   },
-  loadingBox: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+  archiveIcon: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
+  emptyState: { flex: 1, alignItems: 'center', paddingTop: 80, paddingHorizontal: 40 },
+  emptyIconWrap: {
+    width: 100, height: 100, borderRadius: 50,
+    justifyContent: 'center', alignItems: 'center', marginBottom: 20,
   },
-  list: {
-    paddingBottom: 100,
-  },
-  emptyBox: {
-    alignItems: 'center',
-    marginTop: 80,
-    paddingHorizontal: 40,
-  },
-  emptyIcon: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
+  emptyEmoji: { fontSize: 48 },
+  emptyTitle: { textAlign: 'center', marginBottom: 10 },
+  emptySubtitle: { textAlign: 'center', lineHeight: 22, marginBottom: 24 },
+  emptyBtn: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 24, paddingVertical: 12,
+    borderRadius: 24,
   },
   fab: {
-    position: 'absolute',
-    bottom: 28,
-    right: 24,
+    position: 'absolute', bottom: 24, right: 20,
+    borderRadius: 28,
     shadowColor: '#7C3AED',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOpacity: 0.4, shadowRadius: 12, elevation: 8,
   },
   fabGradient: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: 56, height: 56, borderRadius: 28,
+    justifyContent: 'center', alignItems: 'center',
   },
 });

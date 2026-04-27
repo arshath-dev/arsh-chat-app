@@ -25,7 +25,16 @@ export function Button({
 
   if (variant === 'primary') {
     return (
-      <TouchableOpacity disabled={isDisabled} style={[{ opacity: isDisabled ? 0.5 : 1 }, style]} activeOpacity={0.85} {...props}>
+      <TouchableOpacity
+        disabled={isDisabled}
+        style={[
+          styles.shadow,
+          { opacity: isDisabled ? 0.5 : 1 },
+          style
+        ]}
+        activeOpacity={0.82}
+        {...props}
+      >
         <LinearGradient
           colors={isDisabled ? [Colors[theme].border, Colors[theme].border] : Colors[theme].gradient}
           start={{ x: 0, y: 0 }}
@@ -82,19 +91,27 @@ export function Button({
 }
 
 const styles = StyleSheet.create({
+  shadow: {
+    shadowColor: '#7C3AED',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    elevation: 6,
+    borderRadius: Radius.full,
+  },
   gradient: {
-    height: 52,
-    borderRadius: Radius.lg,
+    height: 54,
+    borderRadius: Radius.full,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 28,
   },
   container: {
-    height: 52,
-    borderRadius: Radius.lg,
+    height: 54,
+    borderRadius: Radius.full,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 28,
   },
   labelRow: {
     flexDirection: 'row',

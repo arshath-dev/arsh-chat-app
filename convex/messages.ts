@@ -33,13 +33,43 @@ export const send = mutation({
       throw new Error("Payload too large: message body exceeds maximum length");
     }
 
-    const otherUserId = conversation.memberIds.find((id) => id !== me._id);
-    let otherUser: any = null;
-    if (otherUserId) {
-      otherUser = await ctx.db.get(otherUserId);
+    const targetUserIds = conversation.memberIds.filter((id) => id !== me._id);
+    
+    // Block check for 1-on-1 chats
+    if (!conversation.isGroup && targetUserIds.length === 1) {
+      const otherId = targetUserIds[0];
+      const otherUser = await ctx.db.get(otherId);
       if (otherUser) {
         if ((me.blockedUsers || []).includes(otherUser._id) || (otherUser.blockedUsers || []).includes(me._id)) {
           throw new Error("Message blocked");
+        }
+      }
+
+      // ─── Connection gate ─────────────────────────────────────────────
+      // Allow if: friends, OR mutual hype
+      const sentConn = await ctx.db
+        .query("connections")
+        .withIndex("by_pair", (q) => q.eq("fromId", me._id).eq("toId", otherId))
+        .unique();
+      const receivedConn = await ctx.db
+        .query("connections")
+        .withIndex("by_pair", (q) => q.eq("fromId", otherId).eq("toId", me._id))
+        .unique();
+      const areFriends =
+        sentConn?.status === "accepted" || receivedConn?.status === "accepted";
+
+      if (!areFriends) {
+        const iHyped = await ctx.db
+          .query("hypes")
+          .withIndex("by_pair", (q) => q.eq("fromId", me._id).eq("toId", otherId))
+          .unique();
+        const theyHyped = await ctx.db
+          .query("hypes")
+          .withIndex("by_pair", (q) => q.eq("fromId", otherId).eq("toId", me._id))
+          .unique();
+        const mutualHype = !!iHyped && !!theyHyped;
+        if (!mutualHype) {
+          throw new Error("Not connected: become friends or mutually hype each other to chat");
         }
       }
     }
@@ -58,22 +88,26 @@ export const send = mutation({
       updatedAt: Date.now(),
     });
 
-    if (otherUser) {
-      if (otherUser.pushToken && !(otherUser.mutedUsers || []).includes(me._id)) {
-        let notificationBody = args.body;
-        if (args.type === "image") {
-          notificationBody = "📷 Sent an image";
-        } else if (args.type === "audio") {
-          notificationBody = "🎵 Sent an audio message";
-        } else if (args.type === "video") {
-          notificationBody = "🎥 Sent a video";
-        } else if (args.type === "document") {
-          notificationBody = "📄 Sent a document";
-        }
-        
+    let notificationBody = args.body;
+    if (args.type === "image") {
+      notificationBody = "📷 Sent an image";
+    } else if (args.type === "audio") {
+      notificationBody = "🎵 Sent an audio message";
+    } else if (args.type === "video") {
+      notificationBody = "🎥 Sent a video";
+    } else if (args.type === "document") {
+      notificationBody = "📄 Sent a document";
+    }
+
+    const title = conversation.isGroup ? `${conversation.groupName} (${me.name || me.phone})` : (me.name || me.phone || "New Message");
+
+    // Send push to all targets
+    for (const targetId of targetUserIds) {
+      const targetUser = await ctx.db.get(targetId);
+      if (targetUser && targetUser.pushToken && !(targetUser.mutedUsers || []).includes(me._id)) {
         await ctx.scheduler.runAfter(0, internal.notifications.sendPush, {
-          pushToken: otherUser.pushToken,
-          title: me.name || me.phone || "New Message",
+          pushToken: targetUser.pushToken,
+          title: title,
           body: notificationBody || "Sent an attachment",
           data: { conversationId: args.conversationId },
         });

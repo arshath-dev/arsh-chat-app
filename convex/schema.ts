@@ -8,6 +8,7 @@ export default defineSchema({
     phone: v.optional(v.string()),
     pushToken: v.optional(v.string()),
     name: v.optional(v.string()),
+    handle: v.optional(v.string()),          // unique @handle chosen by user
     avatarUrl: v.optional(v.string()),
     about: v.optional(v.string()),
     isOnline: v.boolean(),
@@ -20,13 +21,21 @@ export default defineSchema({
     blockedUsers: v.optional(v.array(v.id("users"))),
     mutedUsers: v.optional(v.array(v.id("users"))),
     archivedConversations: v.optional(v.array(v.id("conversations"))),
-  }).index("by_token", ["tokenIdentifier"]),
+    mutedConversations: v.optional(v.array(v.id("conversations"))),
+  })
+    .index("by_token", ["tokenIdentifier"])
+    .index("by_handle", ["handle"]),
 
   conversations: defineTable({
     memberIds: v.array(v.id("users")),
     lastMessageId: v.optional(v.id("messages")),
     updatedAt: v.number(),
     typingUsers: v.optional(v.array(v.id("users"))),
+    isGroup: v.optional(v.boolean()),
+    groupName: v.optional(v.string()),
+    groupDescription: v.optional(v.string()),
+    groupAvatar: v.optional(v.string()),
+    adminIds: v.optional(v.array(v.id("users"))),
   }).index("by_updatedAt", ["updatedAt"]),
 
   messages: defineTable({
@@ -46,4 +55,23 @@ export default defineSchema({
     reason: v.optional(v.string()),
     createdAt: v.number(),
   }),
+
+  connections: defineTable({
+    fromId: v.id("users"),
+    toId: v.id("users"),
+    status: v.string(),   // "pending" | "accepted"
+    createdAt: v.number(),
+  })
+    .index("by_fromId", ["fromId"])
+    .index("by_toId", ["toId"])
+    .index("by_pair", ["fromId", "toId"]),
+
+  hypes: defineTable({
+    fromId: v.id("users"),
+    toId: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_fromId", ["fromId"])
+    .index("by_toId", ["toId"])
+    .index("by_pair", ["fromId", "toId"]),
 });

@@ -1,30 +1,41 @@
-import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
 import { SafeGradient as LinearGradient } from '@/components/ui/SafeGradient';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Typography } from '@/components/ui/Typography';
-import { Avatar } from '@/components/ui/Avatar';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { AvatarPickerModal } from '@/components/ui/AvatarPickerModal';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useMutation } from 'convex/react';
 import { api } from '../convex/_generated/api';
-import * as ImagePicker from 'expo-image-picker';
+
+const BIO_SUGGESTIONS = [
+  "Coffee enthusiast ☕ | Building cool things 🚀",
+  "Design is not just how it looks — it's how it works ✨",
+  "Travel addict ✈️ | Foodie 🍜 | Living in the moment",
+  "Turning ideas into reality, one line at a time 💻",
+  "Yoga & mindfulness 🧘 | Spreading good vibes daily",
+  "Bookworm 📚 | Amateur photographer 📷 | Dog mom 🐾",
+  "Music is my therapy 🎧 | Chasing sunsets 🌅",
+  "Investor & entrepreneur 💼 | Always iterating",
+  "Weekend hiker ⛰️ | Data nerd 📊 | Chai addict ☕",
+];
 
 export default function ProfileScreen() {
   const router = useRouter();
   const theme = useColorScheme() ?? 'light';
-  
+
   const me = useQuery(api.users.me);
   const updateProfile = useMutation(api.users.updateProfile);
-  const generateUploadUrl = useMutation(api.users.generateUploadUrl);
 
   const [name, setName] = useState('');
   const [about, setAbout] = useState('');
   const [phone, setPhone] = useState('');
-  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -32,50 +43,27 @@ export default function ProfileScreen() {
       setName(me.name || '');
       setAbout(me.about || '');
       setPhone(me.phone || '');
+      setAvatarUrl(me.avatarUrl || null);
     }
   }, [me]);
 
-  const handlePickImage = async () => {
-    let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-
-    if (!result.canceled) {
-      setImageUri(result.assets[0].uri);
-    }
-  };
+  const isDirty =
+    name !== (me?.name || '') ||
+    about !== (me?.about || '') ||
+    phone !== (me?.phone || '') ||
+    avatarUrl !== (me?.avatarUrl || null);
 
   const handleSave = async () => {
     setLoading(true);
     try {
-      let avatarStorageId = undefined;
-
-      if (imageUri) {
-        const uploadUrl = await generateUploadUrl();
-        const response = await fetch(imageUri);
-        const blob = await response.blob();
-        
-        const result = await fetch(uploadUrl, {
-          method: "POST",
-          headers: { "Content-Type": blob.type },
-          body: blob,
-        });
-        const { storageId } = await result.json();
-        avatarStorageId = storageId;
-      }
-
-      await updateProfile({ 
-        name, 
+      await updateProfile({
+        name,
         about,
         phone,
-        avatarStorageId 
+        avatarUrl: avatarUrl || undefined,
       });
-
       router.back();
-    } catch(err) {
+    } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
@@ -83,10 +71,10 @@ export default function ProfileScreen() {
   };
 
   return (
-    <KeyboardAvoidingView 
+    <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      style={[styles.container, { backgroundColor: Colors[theme].background }]}>
-      
+      style={[styles.container, { backgroundColor: Colors[theme].background }]}
+    >
       {/* Header */}
       <View style={[styles.header, { backgroundColor: Colors[theme].surface }]}>
         <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
@@ -96,8 +84,8 @@ export default function ProfileScreen() {
         <View style={{ width: 44 }} />
       </View>
 
-      <View style={styles.content}>
-        {/* Avatar with gradient ring */}
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+        {/* Avatar */}
         <View style={styles.avatarSection}>
           <View style={styles.avatarRing}>
             <LinearGradient
@@ -107,39 +95,66 @@ export default function ProfileScreen() {
               style={styles.gradientRing}
             >
               <View style={[styles.avatarInner, { backgroundColor: Colors[theme].background }]}>
-                <Avatar uri={imageUri || me?.avatarUrl} name={name || me?.email} size={110} />
+                {avatarUrl
+                  ? <Image source={{ uri: avatarUrl }} style={{ width: 110, height: 110, borderRadius: 55 }} />
+                  : <View style={{ width: 110, height: 110, borderRadius: 55, backgroundColor: Colors[theme].surfaceElevated, justifyContent: 'center', alignItems: 'center' }}>
+                      <Ionicons name="person" size={48} color={Colors[theme].textSecondary} />
+                    </View>
+                }
               </View>
             </LinearGradient>
           </View>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[styles.editAvatarButton, { backgroundColor: Colors[theme].primary }]}
-            onPress={handlePickImage}
+            onPress={() => setShowAvatarPicker(true)}
             disabled={loading}
           >
-            <Ionicons name="camera" size={18} color="#FFF" />
+            <Ionicons name="color-palette-outline" size={18} color="#FFF" />
           </TouchableOpacity>
         </View>
+        <Typography variant="small" color="secondary" style={styles.avatarHint}>
+          Tap the palette to change your avatar
+        </Typography>
 
-        <Input
-          label="Name"
-          value={name}
-          onChangeText={setName}
-          editable={!loading && me !== undefined}
-        />
-        
-        <Input
-          label="About"
-          value={about}
-          onChangeText={setAbout}
-          editable={!loading && me !== undefined}
-        />
-        
+        <Input label="Name" value={name} onChangeText={setName} editable={!loading && me !== undefined} />
+        <View style={{ marginTop: 12 }} />
+
+        <Input label="About" value={about} onChangeText={setAbout} editable={!loading && me !== undefined} />
+
+        {/* Bio suggestions */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.suggScroll}>
+          {BIO_SUGGESTIONS.map((s, i) => (
+            <TouchableOpacity
+              key={i}
+              style={[styles.suggChip, { backgroundColor: Colors[theme].surfaceElevated }]}
+              onPress={() => setAbout(s)}
+            >
+              <Typography variant="small" style={{ color: Colors[theme].text }} numberOfLines={2}>{s}</Typography>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
         <View style={[styles.infoCard, { backgroundColor: Colors[theme].surfaceElevated }]}>
           <Ionicons name="mail-outline" size={18} color={Colors[theme].primary} style={{ marginRight: 12 }} />
-          <View>
+          <View style={{ flex: 1 }}>
             <Typography variant="caption" color="secondary">Email Address</Typography>
             <Typography variant="body" style={{ marginTop: 2 }}>{me?.email || '—'}</Typography>
           </View>
+        </View>
+
+        <View style={[styles.infoCard, { backgroundColor: Colors[theme].surfaceElevated }]}>
+          <Ionicons name="at" size={18} color={Colors[theme].primary} style={{ marginRight: 12 }} />
+          <View style={{ flex: 1 }}>
+            <Typography variant="caption" color="secondary">Your Handle (immutable)</Typography>
+            <Typography variant="body" style={{ marginTop: 2 }}>
+              {me?.handle ? `@${me.handle}` : 'No handle set — contact support'}
+            </Typography>
+          </View>
+          {me?.handle && (
+            <View style={[styles.handleBadge, { backgroundColor: Colors[theme].primary + '22' }]}>
+              <Typography variant="caption" style={{ color: Colors[theme].primary }}>ID</Typography>
+            </View>
+          )}
         </View>
 
         <Input
@@ -150,81 +165,61 @@ export default function ProfileScreen() {
           editable={!loading && me !== undefined}
         />
 
-        <Button 
-          label={loading ? "Saving..." : "Save Changes"} 
-          onPress={handleSave} 
-          disabled={loading || me === undefined || (name === me?.name && about === me?.about && phone === me?.phone && !imageUri)}
+        <Button
+          label={loading ? 'Saving...' : 'Save Changes'}
+          onPress={handleSave}
+          disabled={loading || me === undefined || !isDirty}
           style={styles.saveButton}
         />
-      </View>
+      </ScrollView>
+
+      <AvatarPickerModal
+        visible={showAvatarPicker}
+        currentAvatar={avatarUrl}
+        name={name}
+        onSelect={(url) => setAvatarUrl(url)}
+        onClose={() => setShowAvatarPicker(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    paddingTop: 56,
-    paddingBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 8, paddingTop: 56, paddingBottom: 16,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04, shadowRadius: 8, elevation: 2,
   },
-  backButton: {
-    padding: 8,
-  },
-  content: {
-    padding: Spacing.lg,
-  },
-  avatarSection: {
-    alignSelf: 'center',
-    marginBottom: 32,
-    position: 'relative',
-  },
+  backButton: { padding: 8 },
+  scroll: { padding: Spacing.lg, paddingBottom: 48 },
+  avatarSection: { alignSelf: 'center', marginBottom: 8, position: 'relative' },
   avatarRing: {},
   gradientRing: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 3,
+    width: 120, height: 120, borderRadius: 60,
+    justifyContent: 'center', alignItems: 'center', padding: 3,
   },
-  avatarInner: {
-    borderRadius: 58,
-    overflow: 'hidden',
-  },
+  avatarInner: { borderRadius: 58, overflow: 'hidden' },
   editAvatarButton: {
-    position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#7C3AED',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
+    position: 'absolute', bottom: 2, right: 2,
+    width: 36, height: 36, borderRadius: 18,
+    justifyContent: 'center', alignItems: 'center',
+    shadowColor: '#7C3AED', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3, shadowRadius: 4, elevation: 4,
+  },
+  avatarHint: { textAlign: 'center', marginBottom: 28 },
+  suggScroll: { marginTop: 4, marginBottom: 16 },
+  suggChip: {
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.md,
+    marginRight: 8, maxWidth: 200,
   },
   infoCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: Radius.lg,
-    marginBottom: 12,
+    flexDirection: 'row', alignItems: 'center',
+    padding: 16, borderRadius: Radius.lg, marginBottom: 12, marginTop: 4,
   },
-  saveButton: {
-    marginTop: 16,
+  handleBadge: {
+    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8,
   },
+  saveButton: { marginTop: 16 },
 });

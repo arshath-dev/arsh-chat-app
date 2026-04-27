@@ -5,7 +5,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 interface TypographyProps extends TextProps {
   variant?: 'title' | 'heading' | 'subheading' | 'body' | 'small' | 'caption';
   weight?: 'regular' | 'semiBold';
-  color?: 'primary' | 'secondary' | 'error' | 'success' | 'white' | 'accent';
+  color?: 'primary' | 'secondary' | 'muted' | 'error' | 'success' | 'white' | 'accent' | 'hype';
 }
 
 export function Typography({
@@ -16,15 +16,17 @@ export function Typography({
   ...props
 }: TypographyProps) {
   const theme = useColorScheme() ?? 'light';
-  
+
   const getTextColor = () => {
     switch (color) {
       case 'secondary': return Colors[theme].textSecondary;
-      case 'error': return Colors[theme].error;
-      case 'success': return Colors[theme].success;
-      case 'white': return '#FFFFFF';
-      case 'accent': return Colors[theme].primary;
-      default: return Colors[theme].text;
+      case 'muted':     return Colors[theme].textMuted;
+      case 'error':     return Colors[theme].error;
+      case 'success':   return Colors[theme].success;
+      case 'white':     return '#FFFFFF';
+      case 'accent':    return Colors[theme].primary;
+      case 'hype':      return Colors[theme].hype;
+      default:          return Colors[theme].text;
     }
   };
 
@@ -43,22 +45,23 @@ export function Typography({
 
 const styles = StyleSheet.create({
   title: {
-    fontSize: 32,
-    lineHeight: 40,
-    letterSpacing: -0.5,
+    fontSize: 30,
+    lineHeight: 38,
+    letterSpacing: -0.8,
   },
   heading: {
-    fontSize: 24,
-    lineHeight: 32,
-    letterSpacing: -0.3,
+    fontSize: 22,
+    lineHeight: 30,
+    letterSpacing: -0.4,
   },
   subheading: {
-    fontSize: 18,
-    lineHeight: 26,
+    fontSize: 17,
+    lineHeight: 24,
+    letterSpacing: -0.1,
   },
   body: {
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 15,
+    lineHeight: 22,
   },
   small: {
     fontSize: 13,
@@ -67,6 +70,6 @@ const styles = StyleSheet.create({
   caption: {
     fontSize: 11,
     lineHeight: 14,
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
 });

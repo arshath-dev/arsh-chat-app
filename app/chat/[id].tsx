@@ -1,4 +1,5 @@
-import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, ActivityIndicator, ImageBackground, Modal, SafeAreaView, Dimensions, Image, ScrollView, Alert } from 'react-native';
+import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity, ActivityIndicator, ImageBackground, Modal, SafeAreaView, Dimensions, Image, ScrollView } from 'react-native';
+import { CustomAlert as Alert } from '@/components/ui/CustomAlert';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeGradient as LinearGradient } from '@/components/ui/SafeGradient';
 import { Colors, Radius, Spacing } from '@/constants/theme';
@@ -25,9 +26,22 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList>(null);
 
+  const me = useQuery(api.users.me);
   const convo = useQuery(api.conversations.get, { conversationId: id as any });
   const messages = useQuery(api.messages.list, { conversationId: id as any });
   const allConversations = useQuery(api.conversations.list);
+  
+  // Connection gate for 1-on-1 chats
+  const otherUserId = !convo?.isGroup ? convo?.otherUser?._id : undefined;
+  const connectionStatus = useQuery(
+    api.connections.getStatus,
+    otherUserId ? { targetId: otherUserId as any } : 'skip'
+  );
+  const hypeStatus = useQuery(
+    api.hypes.getHypeStatus,
+    otherUserId ? { targetId: otherUserId as any } : 'skip'
+  );
+  const sendRequest = useMutation(api.connections.sendRequest);
   
   const sendMessage = useMutation(api.messages.send);
   const setTyping = useMutation(api.conversations.setTyping);
@@ -44,6 +58,18 @@ export default function ChatScreen() {
 
   const mediaMessages = messages?.filter(m => m.type === 'image' || m.type === 'video' && !m.isDeleted) || [];
   const optionsMsg = messages?.find(m => m._id === optionsMsgId);
+
+  const isBlocked = convo?.isGroup ? false : ((me?.blockedUsers || []).includes(convo?.otherUser?._id as any) || 
+                    (convo?.otherUser?.blockedUsers || []).includes(me?._id as any));
+
+  // Can chat if: group, OR friends, OR mutual hype
+  const canChat = convo?.isGroup
+    ? true
+    : connectionStatus === 'friends'
+    ? true
+    : (hypeStatus?.iHypedThem && hypeStatus?.theyHypedMe)
+    ? true
+    : false;
 
   useEffect(() => {
     if (messages) {
@@ -180,17 +206,32 @@ export default function ChatScreen() {
 
   const renderHeader = () => {
     if (!convo) return <View style={styles.header} />;
-    const userName = convo.otherUser?.name || convo.otherUser?.email || "Unknown";
+    
+    const userName = convo.isGroup ? convo.groupName : (convo.otherUser?.name || convo.otherUser?.email || "Unknown");
+    const avatar = convo.isGroup ? convo.groupAvatar : convo.otherUser?.avatarUrl;
+    
+    let subtitle;
+    if (convo.isGroup) {
+      const names = (convo.members || []).filter(Boolean).map((m: any) => m?.name || m?.email?.split('@')[0] || 'Unknown');
+      subtitle = names.slice(0, 3).join(', ') + (names.length > 3 ? `, +${names.length - 3} others` : '');
+    } else {
+      const handle = convo.otherUser?.handle ? `@${convo.otherUser.handle}` : '';
+      const onlineStatus = convo.otherUser?.isOnline ? '🟢 Online' : 'Offline';
+      subtitle = handle ? `${handle}  ·  ${onlineStatus}` : onlineStatus;
+    }
+
+    const route = convo.isGroup ? `/group/${id}` : `/user/${convo.otherUser?._id}`;
+
     return (
       <View style={[styles.header, { backgroundColor: Colors[theme].surface }]}>
         <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={26} color={Colors[theme].primary} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.userInfo} activeOpacity={0.7} onPress={() => router.push(`/user/${convo.otherUser?._id}` as any)}>
-          <Avatar uri={convo.otherUser?.avatarUrl} name={userName} size={40} isOnline={convo.otherUser?.isOnline} />
+        <TouchableOpacity style={styles.userInfo} activeOpacity={0.7} onPress={() => router.push(route as any)}>
+          <Avatar uri={avatar} name={userName} size={40} isOnline={!convo.isGroup && convo.otherUser?.isOnline} />
           <View style={styles.headerInfo}>
             <Typography variant="body" weight="semiBold" numberOfLines={1}>{userName}</Typography>
-            {convo.isTyping ? <Typography variant="caption" color="accent">typing...</Typography> : <Typography variant="caption" color="secondary">{convo.otherUser?.isOnline ? '● Online' : 'Offline'}</Typography>}
+            {convo.isTyping ? <Typography variant="caption" color="accent">typing...</Typography> : <Typography variant="caption" color="secondary" numberOfLines={1}>{subtitle}</Typography>}
           </View>
         </TouchableOpacity>
       </View>
@@ -234,7 +275,34 @@ export default function ChatScreen() {
         )}
       </ImageBackground>
 
-      <MessageInput onSendText={handleSendText} onSendCode={handleSendCode} onSendMedia={handleSendMedia} onSendAudio={handleSendAudio} onTyping={handleTyping} disabled={convo === undefined} />
+      {isBlocked ? (
+        <View style={[styles.blockBanner, { backgroundColor: Colors[theme].surfaceElevated, paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <Typography variant="body" weight="semiBold" color="error" style={{ textAlign: 'center' }}>
+            You cannot reply to this conversation.
+          </Typography>
+        </View>
+      ) : !canChat && convo !== undefined ? (
+        <View style={[styles.blockBanner, { backgroundColor: Colors[theme].surfaceElevated, paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <Typography variant="body" weight="semiBold" style={{ textAlign: 'center', marginBottom: 10 }}>
+            Add {convo?.otherUser?.name || 'this user'} as a friend to chat
+          </Typography>
+          <TouchableOpacity
+            style={[styles.connectBtn, { backgroundColor: Colors[theme].primary }]}
+            onPress={async () => {
+              try {
+                await sendRequest({ toId: otherUserId as any });
+              } catch (e: any) {
+                // Already sent or already friends — navigate to profile
+              }
+              router.push(`/user/${otherUserId}` as any);
+            }}
+          >
+            <Typography variant="small" weight="semiBold" style={{ color: '#FFF' }}>Send Friend Request</Typography>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <MessageInput onSendText={handleSendText} onSendCode={handleSendCode} onSendMedia={handleSendMedia} onSendAudio={handleSendAudio} onTyping={handleTyping} disabled={convo === undefined} />
+      )}
 
       {/* Forward Modal */}
       <Modal visible={!!forwardingMsgId} transparent animationType="slide" onRequestClose={() => setForwardingMsgId(null)}>
@@ -247,13 +315,13 @@ export default function ChatScreen() {
                  </TouchableOpacity>
                </View>
                <FlatList
-                 data={allConversations || []}
+                 data={(allConversations || []).filter(Boolean) as any[]}
                  keyExtractor={c => c.id}
                  renderItem={({ item }) => (
-                 <TouchableOpacity style={[styles.forwardRow, { opacity: isForwarding ? 0.5 : 1 }]} onPress={() => submitForward(item.id)} disabled={isForwarding}>
-                     <Avatar uri={item.otherUser?.avatarUrl} name={item.otherUser?.name || item.otherUser?.email || 'Unknown'} size={40} />
+                 <TouchableOpacity style={[styles.forwardRow, { opacity: isForwarding ? 0.5 : 1 }]} onPress={() => submitForward(item!.id)} disabled={isForwarding}>
+                     <Avatar uri={item!.otherUser?.avatarUrl} name={item!.otherUser?.name || item!.otherUser?.email || 'Unknown'} size={40} />
                      <Typography variant="body" weight="semiBold" style={styles.forwardName}>
-                       {item.otherUser?.name || item.otherUser?.email || 'Unknown'}
+                       {item!.otherUser?.name || item!.otherUser?.email || 'Unknown'}
                      </Typography>
                      {isForwarding ? <ActivityIndicator size="small" color={Colors[theme].primary} /> : <Ionicons name="send" size={20} color={Colors[theme].primary} />}
                    </TouchableOpacity>
@@ -386,4 +454,6 @@ const styles = StyleSheet.create({
   waBackButton: { flexDirection: 'row', alignItems: 'center' },
   waSaveButton: { padding: 8 },
   captionOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 24, paddingTop: 24 },
+  blockBanner: { padding: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(150,150,150,0.2)', alignItems: 'center', justifyContent: 'center' },
+  connectBtn: { paddingHorizontal: 24, paddingVertical: 10, borderRadius: 24, alignItems: 'center' },
 });

@@ -1,5 +1,6 @@
 import { Inter_400Regular, Inter_600SemiBold, useFonts } from '@expo-google-fonts/inter';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { AlertRoot } from '@/components/ui/CustomAlert';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -94,6 +95,7 @@ function InitialLayout() {
         <Stack.Screen name="profile" />
         <Stack.Screen name="media-preview" />
       </Stack>
+      <AlertRoot />
       <StatusBar style="auto" />
     </ThemeProvider>
   );

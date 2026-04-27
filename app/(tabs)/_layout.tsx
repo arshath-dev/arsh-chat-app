@@ -24,6 +24,7 @@ export default function TabLayout() {
   const updatePushToken = useMutation(api.users.updatePushToken);
   const me = useQuery(api.users.me);
   const router = useRouter();
+  const incomingRequests = useQuery(api.connections.listIncomingRequests) || [];
 
   useEffect(() => {
     if (isAuthenticated && user && user.primaryEmailAddress) {
@@ -93,19 +94,20 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: Colors[colorScheme].surface,
           borderTopWidth: 0,
-          height: (Platform.OS === 'ios' ? 88 : 68) + insets.bottom,
-          paddingTop: 8,
-          paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+          height: (Platform.OS === 'ios' ? 90 : 72) + insets.bottom,
+          paddingTop: 10,
+          paddingBottom: insets.bottom > 0 ? insets.bottom : 10,
           shadowColor: Colors[colorScheme].cardShadow,
-          shadowOffset: { width: 0, height: -4 },
+          shadowOffset: { width: 0, height: -8 },
           shadowOpacity: 1,
-          shadowRadius: 12,
-          elevation: 12,
+          shadowRadius: 20,
+          elevation: 20,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontFamily: 'Inter_600SemiBold',
-          marginTop: 2,
+          marginTop: 3,
+          letterSpacing: 0.2,
         },
       }}>
       <Tabs.Screen
@@ -114,9 +116,26 @@ export default function TabLayout() {
           title: 'Chats',
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? [styles.activeIconBg, { backgroundColor: Colors[colorScheme].surfaceElevated }] : undefined}>
-              <Ionicons size={24} name={focused ? "chatbubbles" : "chatbubbles-outline"} color={color} />
+              <Ionicons size={24} name={focused ? 'chatbubbles' : 'chatbubbles-outline'} color={focused ? Colors[colorScheme].primary : color} />
             </View>
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="discover"
+        options={{
+          title: 'Discover',
+          tabBarIcon: ({ color, focused }) => (
+            <View style={focused ? [styles.activeIconBg, { backgroundColor: Colors[colorScheme].hype + '20' }] : undefined}>
+              <Ionicons size={24} name={focused ? 'compass' : 'compass-outline'} color={focused ? Colors[colorScheme].hype : color} />
+              {incomingRequests.length > 0 && (
+                <View style={styles.badge}>
+                  <View style={styles.badgeDot} />
+                </View>
+              )}
+            </View>
+          ),
+          tabBarActiveTintColor: Colors[colorScheme].hype,
         }}
       />
       <Tabs.Screen
@@ -125,7 +144,7 @@ export default function TabLayout() {
           title: 'Settings',
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? [styles.activeIconBg, { backgroundColor: Colors[colorScheme].surfaceElevated }] : undefined}>
-              <Ionicons size={24} name={focused ? "settings" : "settings-outline"} color={color} />
+              <Ionicons size={24} name={focused ? 'person-circle' : 'person-circle-outline'} color={focused ? Colors[colorScheme].primary : color} />
             </View>
           ),
         }}
@@ -136,10 +155,16 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   activeIconBg: {
-    width: 48,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: 48, height: 32, borderRadius: 16,
+    justifyContent: 'center', alignItems: 'center',
+  },
+  badge: {
+    position: 'absolute', top: 0, right: 0,
+    width: 10, height: 10, borderRadius: 5,
+    backgroundColor: '#EF4444',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  badgeDot: {
+    width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFF',
   },
 });

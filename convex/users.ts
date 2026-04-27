@@ -2,6 +2,24 @@ import { v } from "convex/values";
 import { mutation, query, internalMutation } from "./_generated/server";
 import { MutationCtx, QueryCtx } from "./_generated/server";
 
+// ─── Handle helpers ────────────────────────────────────────────────────────────
+const HANDLE_REGEX = /^[a-z0-9._]{3,20}$/;
+
+function isValidHandle(h: string) {
+  return HANDLE_REGEX.test(h);
+}
+
+function generateSuggestions(base: string): string[] {
+  const clean = base.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return [
+    `${clean}07`,
+    `${clean}.dev`,
+    `${clean}_x`,
+    `${clean}2025`,
+    `x.${clean}`,
+  ].filter(s => isValidHandle(s));
+}
+
 export const store = mutation({
   args: { email: v.string() },
   handler: async (ctx: MutationCtx, args) => {
@@ -117,22 +135,101 @@ export const getUser = query({
   },
 });
 
+export const getAll = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+
+    const users = await ctx.db.query("users").take(200);
+    return users.filter(u => u.tokenIdentifier !== identity.tokenIdentifier);
+  },
+});
+
+export const checkHandle = query({
+  args: { handle: v.string() },
+  handler: async (ctx, args) => {
+    const h = args.handle.toLowerCase().trim();
+    if (!isValidHandle(h)) {
+      return { available: false, valid: false, suggestions: [] };
+    }
+    const existing = await ctx.db
+      .query("users")
+      .withIndex("by_handle", (q) => q.eq("handle", h))
+      .unique();
+    if (!existing) {
+      return { available: true, valid: true, suggestions: [] };
+    }
+    return { available: false, valid: true, suggestions: generateSuggestions(h) };
+  },
+});
+
+export const setHandle = mutation({
+  args: { handle: v.string() },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthenticated");
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) throw new Error("User not found");
+    if (me.handle) throw new Error("Handle already set and cannot be changed");
+
+    const h = args.handle.toLowerCase().trim();
+    if (!isValidHandle(h)) throw new Error("Invalid handle format");
+
+    const existing = await ctx.db
+      .query("users")
+      .withIndex("by_handle", (q) => q.eq("handle", h))
+      .unique();
+
+    if (existing) throw new Error("Handle already taken");
+
+    await ctx.db.patch(me._id, { handle: h });
+    return h;
+  },
+});
+
+export const getByHandle = query({
+  args: { handle: v.string() },
+  handler: async (ctx, args) => {
+    return await ctx.db
+      .query("users")
+      .withIndex("by_handle", (q) => q.eq("handle", args.handle.toLowerCase().trim()))
+      .unique();
+  },
+});
+
 export const search = query({
   args: { searchQuery: v.string() },
   handler: async (ctx: QueryCtx, args) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) return [];
 
+    const q = args.searchQuery.toLowerCase().trim();
+    if (!q) return [];
+
     const users = await ctx.db.query("users").take(200);
 
-    return users.filter(u =>
+    const results = users.filter(u =>
       u.tokenIdentifier !== identity.tokenIdentifier &&
       (
-        u.name?.toLowerCase().includes(args.searchQuery.toLowerCase()) ||
-        u.email?.toLowerCase().includes(args.searchQuery.toLowerCase()) ||
-        u.phone?.includes(args.searchQuery)
+        u.handle?.toLowerCase().includes(q) ||
+        u.name?.toLowerCase().includes(q) ||
+        u.email?.toLowerCase().includes(q) ||
+        u.phone?.includes(q)
       )
     );
+
+    // Boost exact handle match to top
+    return results.sort((a, b) => {
+      const aExact = a.handle === q ? -1 : 0;
+      const bExact = b.handle === q ? -1 : 0;
+      return aExact - bExact;
+    });
   },
 });
 
@@ -318,5 +415,49 @@ export const reportUser = mutation({
       reason: args.reason,
       createdAt: Date.now(),
     });
+  },
+});
+
+export const getFavorites = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me || !me.favoriteUsers || me.favoriteUsers.length === 0) return [];
+
+    const users = [];
+    for (const id of me.favoriteUsers) {
+      const u = await ctx.db.get(id);
+      if (u) users.push(u);
+    }
+    return users;
+  },
+});
+
+export const getBlocked = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me || !me.blockedUsers || me.blockedUsers.length === 0) return [];
+
+    const users = [];
+    for (const id of me.blockedUsers) {
+      const u = await ctx.db.get(id);
+      if (u) users.push(u);
+    }
+    return users;
   },
 });

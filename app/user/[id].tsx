@@ -1,4 +1,5 @@
-import { View, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Animated, Alert, Image } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Animated, Image } from 'react-native';
+import { CustomAlert as Alert } from '@/components/ui/CustomAlert';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -30,6 +31,15 @@ export default function UserProfileScreen() {
   const reportUser = useMutation(api.users.reportUser);
   const clearChat = useMutation(api.messages.clearChat);
 
+  // Connection & Hype
+  const connectionStatus = useQuery(api.connections.getStatus, { targetId: id as any });
+  const hypeStatus = useQuery(api.hypes.getHypeStatus, { targetId: id as any });
+  const sendRequest = useMutation(api.connections.sendRequest);
+  const acceptRequest = useMutation(api.connections.acceptRequest);
+  const removeConnection = useMutation(api.connections.removeConnection);
+  const sendHype = useMutation(api.hypes.sendHype);
+  const removeHype = useMutation(api.hypes.removeHype);
+
   const [loading, setLoading] = useState(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -55,10 +65,49 @@ export default function UserProfileScreen() {
     }
   };
 
+  const handleSendRequest = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      await sendRequest({ toId: id as any });
+      Alert.alert('Request Sent! 🎉', 'Your friend request has been sent.');
+    } catch (e: any) { Alert.alert('Error', e.message); }
+  };
+
+  const handleAccept = async () => {
+    try { await acceptRequest({ fromId: id as any }); }
+    catch (e: any) { Alert.alert('Error', e.message); }
+  };
+
+  const handleHype = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      if (hypeStatus?.iHypedThem) {
+        await removeHype({ toId: id as any });
+      } else {
+        await sendHype({ toId: id as any });
+      }
+    } catch (e: any) { Alert.alert('Error', e.message); }
+  };
+
+  const handleRemoveFriend = () => {
+    Alert.alert('Remove Friend', `Remove ${user?.name || 'this user'} from friends?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => removeConnection({ targetId: id as any }) },
+    ]);
+  };
+
   const handleToggleBlock = () => {
     Alert.alert(isBlocked ? "Unblock User" : "Block User", "Are you sure?", [
       { text: "Cancel", style: "cancel" },
       { text: isBlocked ? "Unblock" : "Block", style: "destructive", onPress: () => toggleBlock({ userId: id as any }) }
+    ]);
+  };
+
+  const handleToggleArchive = () => {
+    if (!conversationId) return;
+    Alert.alert(isArchived ? "Unarchive Chat" : "Archive Chat", "Are you sure you want to " + (isArchived ? "unarchive" : "archive") + " this conversation?", [
+      { text: "Cancel", style: "cancel" },
+      { text: isArchived ? "Unarchive" : "Archive", style: "default", onPress: () => toggleArchive({ conversationId }) }
     ]);
   };
 
@@ -133,10 +182,84 @@ export default function UserProfileScreen() {
           <Typography variant="title" weight="semiBold" style={styles.name}>
             {user.name || "Unknown User"}
           </Typography>
-          
+
+          {user.handle && (
+            <View style={[styles.handleRow, { backgroundColor: Colors[theme].surfaceElevated }]}>
+              <Typography variant="small" style={{ color: Colors[theme].primary }}>@{user.handle}</Typography>
+            </View>
+          )}
+
           <Typography variant="body" color="secondary" style={styles.activity}>
             {user.isOnline ? "Online now" : "Offline"}
           </Typography>
+
+          {/* ─── Connection CTA ─────────────────────────────────────────────── */}
+          <View style={styles.ctaRow}>
+            {connectionStatus === 'friends' ? (
+              <>
+                <TouchableOpacity
+                  style={[styles.ctaBtn, { backgroundColor: Colors[theme].primary, flex: 2 }]}
+                  onPress={handleMessage}
+                >
+                  {loading
+                    ? <ActivityIndicator size="small" color="#FFF" />
+                    : <><Ionicons name="chatbubble" size={16} color="#FFF" /><Typography variant="small" weight="semiBold" style={[styles.ctaBtnText, { marginLeft: 6 }]}>Message</Typography></>}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.ctaBtn, { backgroundColor: Colors[theme].surfaceElevated }]}
+                  onPress={handleRemoveFriend}
+                >
+                  <Ionicons name="person-remove-outline" size={16} color="#EF4444" />
+                </TouchableOpacity>
+              </>
+            ) : connectionStatus === 'pending_sent' ? (
+              <TouchableOpacity style={[styles.ctaBtn, { backgroundColor: Colors[theme].surfaceElevated, flex: 1 }]} disabled>
+                <Ionicons name="time-outline" size={16} color={Colors[theme].textSecondary} />
+                <Typography variant="small" style={[styles.ctaBtnText, { color: Colors[theme].textSecondary }]}>Request Sent</Typography>
+              </TouchableOpacity>
+            ) : connectionStatus === 'pending_received' ? (
+              <>
+                <TouchableOpacity
+                  style={[styles.ctaBtn, { backgroundColor: Colors[theme].primary, flex: 2 }]}
+                  onPress={handleAccept}
+                >
+                  <Ionicons name="checkmark" size={16} color="#FFF" />
+                  <Typography variant="small" weight="semiBold" style={[styles.ctaBtnText, { color: '#FFF' }]}>Accept Request</Typography>
+                </TouchableOpacity>
+              </>
+            ) : (
+              // Stranger
+              <>
+                <TouchableOpacity
+                  style={[styles.ctaBtn, { backgroundColor: Colors[theme].primary, flex: 2 }]}
+                  onPress={handleSendRequest}
+                >
+                  <Ionicons name="person-add" size={16} color="#FFF" />
+                  <Typography variant="small" weight="semiBold" style={[styles.ctaBtnText, { color: '#FFF' }]}>Add Friend</Typography>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.ctaBtn, {
+                    backgroundColor: hypeStatus?.iHypedThem ? '#FF6B2B' : Colors[theme].surfaceElevated,
+                    flex: 1,
+                  }]}
+                  onPress={handleHype}
+                >
+                  <Typography style={{ fontSize: 16 }}>🔥</Typography>
+                  <Typography variant="small" style={[styles.ctaBtnText, {
+                    color: hypeStatus?.iHypedThem ? '#FFF' : Colors[theme].textSecondary
+                  }]}>
+                    {hypeStatus?.iHypedThem ? 'Hyped' : 'Hype'}
+                  </Typography>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+
+          {hypeStatus?.theyHypedMe && connectionStatus !== 'friends' && (
+            <View style={[styles.hypeNotice, { backgroundColor: '#FF6B2B22' }]}>
+              <Typography variant="small" style={{ color: '#FF6B2B' }}>🔥 This person hyped you!</Typography>
+            </View>
+          )}
 
           <View style={[styles.infoBox, { backgroundColor: Colors[theme].surfaceElevated }]}>
             <Typography variant="small" weight="semiBold" color="secondary" style={styles.infoLabel}>ABOUT</Typography>
@@ -178,7 +301,7 @@ export default function UserProfileScreen() {
             </TouchableOpacity>
 
             {conversationId && (
-              <TouchableOpacity style={styles.actionRow} onPress={() => toggleArchive({ conversationId })}>
+              <TouchableOpacity style={styles.actionRow} onPress={handleToggleArchive}>
                 <Ionicons name={isArchived ? "archive" : "archive-outline"} size={22} color={Colors[theme].text} />
                 <Typography variant="body" style={styles.actionText}>{isArchived ? "Unarchive Chat" : "Archive Chat"}</Typography>
               </TouchableOpacity>
@@ -266,11 +389,31 @@ const styles = StyleSheet.create({
     borderWidth: 4,
   },
   name: {
-    marginBottom: 8,
+    marginBottom: 6,
     textAlign: 'center',
   },
+  handleRow: {
+    paddingHorizontal: 12, paddingVertical: 4,
+    borderRadius: 20, marginBottom: 8,
+  },
   activity: {
-    marginBottom: 32,
+    marginBottom: 16,
+  },
+  ctaRow: {
+    flexDirection: 'row', gap: 10,
+    marginBottom: 16, width: '100%',
+  },
+  ctaBtn: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 6,
+    paddingVertical: 12, paddingHorizontal: 16,
+    borderRadius: 24,
+  },
+  ctaBtnText: { fontSize: 14 },
+  hypeNotice: {
+    width: '100%', paddingVertical: 8, paddingHorizontal: 14,
+    borderRadius: Radius.md, marginBottom: 12,
+    alignItems: 'center',
   },
   infoBox: {
     width: '100%',
