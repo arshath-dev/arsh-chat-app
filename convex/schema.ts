@@ -16,6 +16,10 @@ export default defineSchema({
       readReceipts: v.boolean(),
       lastSeen: v.boolean(),
     })),
+    favoriteUsers: v.optional(v.array(v.id("users"))),
+    blockedUsers: v.optional(v.array(v.id("users"))),
+    mutedUsers: v.optional(v.array(v.id("users"))),
+    archivedConversations: v.optional(v.array(v.id("conversations"))),
   }).index("by_token", ["tokenIdentifier"]),
 
   conversations: defineTable({
@@ -35,4 +39,11 @@ export default defineSchema({
     isDeleted: v.optional(v.boolean()),
     deletedFor: v.optional(v.array(v.id("users"))),
   }).index("by_conversationId", ["conversationId"]),
+
+  reports: defineTable({
+    reportedUser: v.id("users"),
+    reportedBy: v.id("users"),
+    reason: v.optional(v.string()),
+    createdAt: v.number(),
+  }),
 });

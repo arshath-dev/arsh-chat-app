@@ -47,7 +47,10 @@ export const list = query({
       .order("desc")
       .take(1000); // 🚨 Memory protection constraint to avoid un-paginated OOM server crashes
 
-    const myConvos = convos.filter(c => c.memberIds.includes(me._id));
+    const myConvos = convos.filter(c => 
+      c.memberIds.includes(me._id) && 
+      !(me.archivedConversations || []).includes(c._id)
+    );
 
     return await Promise.all(
       myConvos.map(async (c) => {
@@ -137,5 +140,56 @@ export const get = query({
       otherUser,
       isTyping
     };
+  }
+});
+
+export const toggleArchive = mutation({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) return;
+
+    const convo = await ctx.db.get(args.conversationId);
+    if (!convo || !convo.memberIds.includes(me._id)) return;
+
+    let archivedConversations = me.archivedConversations || [];
+    if (archivedConversations.includes(args.conversationId)) {
+      archivedConversations = archivedConversations.filter(id => id !== args.conversationId);
+    } else {
+      archivedConversations.push(args.conversationId);
+    }
+
+    await ctx.db.patch(me._id, { archivedConversations });
+  },
+});
+
+export const getByUserId = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) return null;
+
+    const convos = await ctx.db.query("conversations").collect();
+    for (const c of convos) {
+      if (c.memberIds.includes(me._id) && c.memberIds.includes(args.userId)) {
+        return c._id;
+      }
+    }
+
+    return null;
   }
 });

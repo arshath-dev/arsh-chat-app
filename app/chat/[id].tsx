@@ -52,19 +52,31 @@ export default function ChatScreen() {
   }, [messages?.length]);
 
   const handleSendText = async (text: string) => {
-    await sendMessage({
-      conversationId: id as any,
-      type: 'text',
-      body: text,
-    });
+    try {
+      await sendMessage({
+        conversationId: id as any,
+        type: 'text',
+        body: text,
+      });
+    } catch (e: any) {
+      if (e.message?.includes('Message blocked')) {
+        Alert.alert("Blocked", "You cannot send messages to this user because of a block.");
+      }
+    }
   };
 
   const handleSendCode = async (code: string) => {
-    await sendMessage({
-      conversationId: id as any,
-      type: 'code',
-      body: code,
-    });
+    try {
+      await sendMessage({
+        conversationId: id as any,
+        type: 'code',
+        body: code,
+      });
+    } catch (e: any) {
+      if (e.message?.includes('Message blocked')) {
+        Alert.alert("Blocked", "You cannot send messages to this user because of a block.");
+      }
+    }
   };
 
   const handleSendMedia = async (uri: string, type: 'image' | 'video' | 'document', name?: string) => {
@@ -77,7 +89,13 @@ export default function ChatScreen() {
       const result = await fetch(uploadUrl, { method: "POST", headers: { "Content-Type": mime }, body: blob });
       const { storageId } = await result.json();
 
-      await sendMessage({ conversationId: id as any, type, body: name, mediaId: storageId });
+      try {
+        await sendMessage({ conversationId: id as any, type, body: name, mediaId: storageId });
+      } catch (err: any) {
+        if (err.message?.includes('Message blocked')) {
+          Alert.alert("Blocked", "You cannot send messages to this user because of a block.");
+        }
+      }
     } catch (e) {
       console.error(e);
     }
@@ -93,7 +111,13 @@ export default function ChatScreen() {
       const result = await fetch(uploadUrl, { method: "POST", headers: { "Content-Type": mime }, body: blob });
       const { storageId } = await result.json();
 
-      await sendMessage({ conversationId: id as any, type: 'audio', mediaId: storageId });
+      try {
+        await sendMessage({ conversationId: id as any, type: 'audio', mediaId: storageId });
+      } catch (err: any) {
+        if (err.message?.includes('Message blocked')) {
+          Alert.alert("Blocked", "You cannot send messages to this user because of a block.");
+        }
+      }
     } catch (e) {
       console.error(e);
     }

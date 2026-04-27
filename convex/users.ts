@@ -226,3 +226,97 @@ export const updatePushToken = mutation({
     }
   },
 });
+
+export const toggleFavorite = mutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) return;
+
+    let favoriteUsers = me.favoriteUsers || [];
+    if (favoriteUsers.includes(args.userId)) {
+      favoriteUsers = favoriteUsers.filter(id => id !== args.userId);
+    } else {
+      favoriteUsers.push(args.userId);
+    }
+
+    await ctx.db.patch(me._id, { favoriteUsers });
+  },
+});
+
+export const toggleBlock = mutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) return;
+
+    let blockedUsers = me.blockedUsers || [];
+    if (blockedUsers.includes(args.userId)) {
+      blockedUsers = blockedUsers.filter(id => id !== args.userId);
+    } else {
+      blockedUsers.push(args.userId);
+    }
+
+    await ctx.db.patch(me._id, { blockedUsers });
+  },
+});
+
+export const toggleMute = mutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) return;
+
+    let mutedUsers = me.mutedUsers || [];
+    if (mutedUsers.includes(args.userId)) {
+      mutedUsers = mutedUsers.filter(id => id !== args.userId);
+    } else {
+      mutedUsers.push(args.userId);
+    }
+
+    await ctx.db.patch(me._id, { mutedUsers });
+  },
+});
+
+export const reportUser = mutation({
+  args: { userId: v.id("users"), reason: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) return;
+
+    await ctx.db.insert("reports", {
+      reportedBy: me._id,
+      reportedUser: args.userId,
+      reason: args.reason,
+      createdAt: Date.now(),
+    });
+  },
+});

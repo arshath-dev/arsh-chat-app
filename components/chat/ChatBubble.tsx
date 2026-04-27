@@ -9,7 +9,7 @@ import { Paths } from 'expo-file-system';
 import { downloadAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Linking from 'expo-linking';
-import SyntaxHighlighter from 'react-native-syntax-highlighter';
+import { ScrollView } from 'react-native';
 
 interface ChatBubbleProps {
   id: string;
@@ -180,19 +180,47 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
     }
 
     if (type === 'code' && message) {
+      const renderNativeCodeLine = (line: string, i: number) => {
+        const tokens = line.split(/(\s+|[,.;(){}[\]=+\-*/<>:?]+)/g);
+        return (
+          <View key={i} style={{ flexDirection: 'row', flexWrap: 'nowrap' }}>
+            {tokens.map((token, j) => {
+              let color = '#D4D4D4';
+              if (/^(const|let|var|function|return|if|else|for|while|class|import|from|export|default|async|await|switch|case|break|typeof|new|interface|type)$/.test(token)) {
+                color = '#C586C0';
+              } else if (/^(true|false|null|undefined)$/.test(token)) {
+                color = '#569CD6';
+              } else if (!isNaN(Number(token)) && token.trim() !== '') {
+                color = '#B5CEA8';
+              } else if (/^['"`]/.test(token)) {
+                color = '#CE9178';
+              } else if (/^[A-Z][a-zA-Z0-9]*$/.test(token)) {
+                color = '#4EC9B0';
+              } else if (/^(console|window|global|Math|JSON|Object|Array|String|Number|boolean|string|number|any|void)$/.test(token)) {
+                color = '#4FC1FF';
+              }
+              
+              return (
+                <Typography key={j} style={{ fontFamily: 'monospace', fontSize: 13, color, lineHeight: 18 }}>
+                  {token}
+                </Typography>
+              );
+            })}
+          </View>
+        );
+      };
+
       return (
         <View style={styles.codeMessageContainer}>
           <View style={styles.codeHeader}>
             <Ionicons name="code-slash" size={14} color="rgba(255,255,255,0.7)" />
             <Typography variant="small" style={{ color: 'rgba(255,255,255,0.7)', marginLeft: 6 }}>code snippet</Typography>
           </View>
-          <SyntaxHighlighter
-            customStyle={{ padding: 12, margin: 0, borderRadius: 8, backgroundColor: '#1E1E1E' }}
-            fontSize={12}
-            highlighter={"hljs"}
-          >
-            {message}
-          </SyntaxHighlighter>
+          <ScrollView horizontal contentContainerStyle={{ padding: 12 }} showsHorizontalScrollIndicator={false}>
+            <View>
+              {message.split('\n').map((line, i) => renderNativeCodeLine(line, i))}
+            </View>
+          </ScrollView>
         </View>
       );
     }
@@ -382,7 +410,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
   },
   codeMessageContainer: {
-    width: 250,
+    width: '100%',
     backgroundColor: '#1E1E1E',
     borderRadius: 8,
     overflow: 'hidden',

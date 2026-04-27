@@ -33,6 +33,17 @@ export const send = mutation({
       throw new Error("Payload too large: message body exceeds maximum length");
     }
 
+    const otherUserId = conversation.memberIds.find((id) => id !== me._id);
+    let otherUser: any = null;
+    if (otherUserId) {
+      otherUser = await ctx.db.get(otherUserId);
+      if (otherUser) {
+        if ((me.blockedUsers || []).includes(otherUser._id) || (otherUser.blockedUsers || []).includes(me._id)) {
+          throw new Error("Message blocked");
+        }
+      }
+    }
+
     const msgId = await ctx.db.insert("messages", {
       conversationId: args.conversationId,
       senderId: me._id,
@@ -47,10 +58,8 @@ export const send = mutation({
       updatedAt: Date.now(),
     });
 
-    const otherUserId = conversation.memberIds.find((id) => id !== me._id);
-    if (otherUserId) {
-      const otherUser = await ctx.db.get(otherUserId);
-      if (otherUser && otherUser.pushToken) {
+    if (otherUser) {
+      if (otherUser.pushToken && !(otherUser.mutedUsers || []).includes(me._id)) {
         let notificationBody = args.body;
         if (args.type === "image") {
           notificationBody = "📷 Sent an image";
@@ -226,5 +235,79 @@ export const forwardMessage = mutation({
     });
 
     return msgId;
+  }
+});
+
+export const clearChat = mutation({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return;
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) return;
+
+    const messages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversationId", (q) => q.eq("conversationId", args.conversationId))
+      .collect();
+
+    for (const m of messages) {
+      const deletedFor = m.deletedFor || [];
+      if (!deletedFor.includes(me._id)) {
+        deletedFor.push(me._id);
+        await ctx.db.patch(m._id, { deletedFor });
+      }
+    }
+  }
+});
+
+export const getSharedMedia = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return [];
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) return [];
+
+    const convos = await ctx.db.query("conversations").collect();
+    let conversationId = null;
+    for (const c of convos) {
+      if (c.memberIds.includes(me._id) && c.memberIds.includes(args.userId)) {
+        conversationId = c._id;
+        break;
+      }
+    }
+
+    if (!conversationId) return [];
+
+    const messages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversationId", (q) => q.eq("conversationId", conversationId))
+      .collect();
+
+    const mediaMessages = messages.filter(m => 
+      !(m.deletedFor || []).includes(me._id) && 
+      (m.type === "image" || m.type === "video") && 
+      m.mediaId !== undefined
+    );
+
+    mediaMessages.sort((a, b) => b._creationTime - a._creationTime);
+
+    return await Promise.all(
+      mediaMessages.map(async (m) => ({
+        ...m,
+        mediaUrl: m.mediaId ? await ctx.storage.getUrl(m.mediaId) : null,
+      }))
+    );
   }
 });

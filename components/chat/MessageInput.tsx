@@ -51,11 +51,16 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode,
     return () => clearInterval(interval);
   }, [isRecording]);
 
-  const handleSend = () => {
-    if (text.trim().length > 0 && onSendText) {
-      onSendText(text.trim());
+  const handleSend = async () => {
+    if (text.trim().length > 0 && onSendText && !isPressingRef.current) {
+      isPressingRef.current = true;
+      const currentText = text.trim();
       setText('');
       if (onTyping) onTyping(false);
+      setIsUploading(true);
+      await onSendText(currentText);
+      setIsUploading(false);
+      isPressingRef.current = false;
     }
   };
 
@@ -171,12 +176,14 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode,
   };
 
   const handleSendCode = async () => {
-    if (codeSnippet.trim().length > 0 && onSendCode) {
+    if (codeSnippet.trim().length > 0 && onSendCode && !isPressingRef.current) {
+      isPressingRef.current = true;
       setIsUploading(true);
       await onSendCode(codeSnippet.trim());
       setIsUploading(false);
       setCodeSnippet('');
       setIsCodeEditorOpen(false);
+      isPressingRef.current = false;
     }
   };
 
