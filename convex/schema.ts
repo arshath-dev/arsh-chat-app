@@ -47,6 +47,9 @@ export default defineSchema({
     isRead: v.boolean(),
     isDeleted: v.optional(v.boolean()),
     deletedFor: v.optional(v.array(v.id("users"))),
+    replyToId: v.optional(v.id("messages")),
+    isEdited: v.optional(v.boolean()),
+    editedAt: v.optional(v.number()),
   }).index("by_conversationId", ["conversationId"]),
 
   reports: defineTable({
@@ -74,4 +77,24 @@ export default defineSchema({
     .index("by_fromId", ["fromId"])
     .index("by_toId", ["toId"])
     .index("by_pair", ["fromId", "toId"]),
+
+  stories: defineTable({
+    authorId: v.id("users"),
+    type: v.union(v.literal("text"), v.literal("image"), v.literal("video")),
+    mediaUrl: v.optional(v.string()),
+    body: v.optional(v.string()),
+    backgroundColor: v.optional(v.string()),
+    expiresAt: v.number(),
+    viewerIds: v.array(v.id("users")),
+  })
+    .index("by_authorId", ["authorId"])
+    .index("by_expiresAt", ["expiresAt"]),
+
+  storyLikes: defineTable({
+    storyId: v.id("stories"),
+    userId: v.id("users"),
+    createdAt: v.number(),
+  })
+    .index("by_storyId", ["storyId"])
+    .index("by_story_and_user", ["storyId", "userId"]),
 });

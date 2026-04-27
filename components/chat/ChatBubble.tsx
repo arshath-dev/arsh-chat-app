@@ -2,14 +2,17 @@ import { View, StyleSheet, Image, TouchableOpacity, ActivityIndicator } from 're
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Typography } from '@/components/ui/Typography';
+import { Avatar } from '@/components/ui/Avatar';
 import { Ionicons } from '@expo/vector-icons';
-import { useState, useEffect } from 'react';
-import { Audio, Video, ResizeMode } from 'expo-av';
+import { useState, useEffect, useRef } from 'react';
+import { Audio } from 'expo-av';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { Paths } from 'expo-file-system';
 import { downloadAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as Linking from 'expo-linking';
 import { ScrollView } from 'react-native';
+import Swipeable from 'react-native-gesture-handler/Swipeable';
 
 interface ChatBubbleProps {
   id: string;
@@ -22,9 +25,38 @@ interface ChatBubbleProps {
   isDeleted?: boolean;
   onOptionsPress?: (msgId: string) => void;
   onMediaPress?: (msgId: string) => void;
+  senderName?: string;
+  senderAvatar?: string;
+  replyToMessage?: { body?: string; senderName?: string; type?: string };
+  isEdited?: boolean;
+  onSwipeReply?: (msgId: string) => void;
 }
 
-export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, isSender, status, isDeleted, onOptionsPress, onMediaPress }: ChatBubbleProps) {
+// ─── VideoBubble: isolated so useVideoPlayer is unconditional ─────────────────
+function VideoBubble({ mediaUrl, isRaw, onPress }: { mediaUrl: string; isRaw: boolean; onPress?: () => void }) {
+  const player = useVideoPlayer(mediaUrl, (p) => {
+    p.loop = false;
+    p.pause(); // thumbnail — don't auto-play
+  });
+
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.85}>
+      <View style={[styles.videoThumbnail, isRaw ? styles.mediaRaw : {}]}>
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          nativeControls={false}
+        />
+        <View style={styles.videoPlayOverlay}>
+          <Ionicons name="play-circle" size={48} color="#FFFFFF" />
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, isSender, status, isDeleted, onOptionsPress, onMediaPress, senderName, senderAvatar, replyToMessage, isEdited, onSwipeReply }: ChatBubbleProps) {
   const theme = useColorScheme() ?? 'light';
   
   const [sound, setSound] = useState<Audio.Sound | null>(null);
@@ -33,6 +65,8 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
   const [position, setPosition] = useState(0);
   const [audioSpeed, setAudioSpeed] = useState(1.0);
   const [isDownloading, setIsDownloading] = useState(false);
+  
+  const swipeableRef = useRef<Swipeable>(null);
 
   useEffect(() => {
     return sound ? () => { sound.unloadAsync(); } : undefined;
@@ -97,13 +131,28 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
   };
 
   const backgroundColor = isSender ? Colors[theme].bubbleSender : Colors[theme].bubbleReceiver;
+  
+  const isRaw = ((type === 'image' || type === 'video') && !message) || type === 'code';
+  const isMediaGroup = (type === 'image' || type === 'video' || type === 'code');
+  const finalBgColor = isRaw ? 'transparent' : backgroundColor;
+
   const textColor = isSender ? 'white' : 'primary';
   const playerColor = isSender ? '#FFFFFF' : Colors[theme].text;
 
   if (isDeleted) {
     return (
       <View style={[styles.container, isSender ? styles.senderRow : styles.receiverRow]}>
+        {!isSender && (
+          <View style={{ marginRight: 8, alignSelf: 'flex-end', marginBottom: 4 }}>
+            <Avatar uri={senderAvatar} name={senderName || "Unknown"} size={28} />
+          </View>
+        )}
         <View style={[styles.bubble, { backgroundColor }, isSender ? styles.senderBubble : styles.receiverBubble]}>
+          {senderName && (
+            <Typography weight="semiBold" style={{ color: isSender ? '#BBDEFB' : Colors[theme].primary, marginBottom: 2, fontSize: 9, lineHeight: 12 }}>
+              {senderName}
+            </Typography>
+          )}
           <Typography variant="body" style={{ fontStyle: 'italic', color: isSender ? 'rgba(255,255,255,0.8)' : Colors[theme].textSecondary }}>
             <Ionicons name="ban-outline" size={14} /> This message was deleted
           </Typography>
@@ -111,6 +160,11 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
             {timestamp}
           </Typography>
         </View>
+        {isSender && (
+          <View style={{ marginLeft: 8, marginBottom: 4 }}>
+            <Avatar uri={senderAvatar} name={senderName || "Unknown"} size={28} />
+          </View>
+        )}
       </View>
     );
   }
@@ -211,16 +265,32 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
       };
 
       return (
-        <View style={styles.codeMessageContainer}>
+        <View style={isRaw ? styles.codeMessageContainerRaw : styles.codeMessageContainer}>
           <View style={styles.codeHeader}>
-            <Ionicons name="code-slash" size={14} color="rgba(255,255,255,0.7)" />
-            <Typography variant="small" style={{ color: 'rgba(255,255,255,0.7)', marginLeft: 6 }}>code snippet</Typography>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Ionicons name="code-slash" size={14} color="rgba(255,255,255,0.7)" />
+              <Typography variant="small" style={{ color: 'rgba(255,255,255,0.7)', marginLeft: 6 }}>code snippet</Typography>
+            </View>
+            {senderName && (
+              <Typography variant="caption" weight="semiBold" style={{ color: '#BBDEFB' }}>{senderName}</Typography>
+            )}
           </View>
           <ScrollView horizontal contentContainerStyle={{ padding: 12 }} showsHorizontalScrollIndicator={false}>
             <View>
               {message.split('\n').map((line, i) => renderNativeCodeLine(line, i))}
             </View>
           </ScrollView>
+          <View style={[styles.footer, { paddingHorizontal: 12, paddingBottom: 8, paddingTop: 4, backgroundColor: '#1E1E1E' }]}>
+            <Typography style={[styles.timestamp, { color: 'rgba(255,255,255,0.5)' }]}>{timestamp}</Typography>
+            {isSender && status && (
+              <Ionicons 
+                name={status === 'sent' ? 'checkmark' : 'checkmark-done'} 
+                size={14} 
+                color={status === 'read' ? '#60A5FA' : 'rgba(255,255,255,0.5)'} 
+                style={{ marginLeft: 4, marginTop: 1 }}
+              />
+            )}
+          </View>
         </View>
       );
     }
@@ -230,24 +300,9 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
         {mediaUrl && (type === 'image' || type === 'video') && (
           <TouchableOpacity onPress={() => onMediaPress?.(id)} activeOpacity={0.85}>
             {type === 'image' ? (
-              <Image 
-                source={{ uri: mediaUrl }}
-                style={{ width: 220, height: 220, borderRadius: 4, marginBottom: message ? 8 : 0 }}
-                resizeMode="cover"
-              />
+              <Image source={{ uri: mediaUrl }} style={[styles.media, isRaw ? styles.mediaRaw : {}]} resizeMode="cover" />
             ) : (
-              <View style={[styles.videoThumbnail, { marginBottom: message ? 8 : 0 }]}>
-                 <Video
-                   source={{ uri: mediaUrl }}
-                   style={StyleSheet.absoluteFill}
-                   resizeMode={ResizeMode.COVER}
-                   shouldPlay={false}
-                   isMuted={true}
-                 />
-                 <View style={styles.videoPlayOverlay}>
-                   <Ionicons name="play-circle" size={48} color="#FFFFFF" />
-                 </View>
-              </View>
+              <VideoBubble mediaUrl={mediaUrl} isRaw={isRaw} onPress={() => onMediaPress?.(id)} />
             )}
           </TouchableOpacity>
         )}
@@ -277,41 +332,99 @@ export function ChatBubble({ id, message, mediaUrl, type = 'text', timestamp, is
     );
   };
 
-  return (
-    <TouchableOpacity 
-      style={[styles.container, isSender ? styles.senderRow : styles.receiverRow]} 
-      onLongPress={handleLongPress} 
-      activeOpacity={0.85}
-      delayLongPress={300}
-    >
-      <View style={[styles.bubble, { backgroundColor }, isSender ? styles.senderBubble : styles.receiverBubble]}>
-        {renderContent()}
-
-        <View style={styles.footer}>
-          <Typography 
-            style={[styles.timestamp, { color: isSender ? 'rgba(255,255,255,0.7)' : Colors[theme].textSecondary }]}
-          >
-            {timestamp}
-          </Typography>
-          
-          {isSender && status && (
-            <Ionicons 
-              name={status === 'sent' ? 'checkmark' : 'checkmark-done'} 
-              size={14} 
-              color={status === 'read' ? '#60A5FA' : 'rgba(255,255,255,0.7)'} 
-              style={{ marginLeft: 4, marginTop: 1 }}
-            />
-          )}
+  const renderLeftActions = () => {
+    if (!onSwipeReply) return null;
+    return (
+      <View style={{ justifyContent: 'center', paddingLeft: 16 }}>
+        <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(150,150,150,0.2)', justifyContent: 'center', alignItems: 'center' }}>
+          <Ionicons name="arrow-undo" size={16} color={Colors[theme].text} />
         </View>
       </View>
+    );
+  };
+
+  const handleSwipeOpen = (direction: 'left' | 'right') => {
+    if (direction === 'left' && onSwipeReply) {
+      onSwipeReply(id);
+      setTimeout(() => {
+        swipeableRef.current?.close();
+      }, 0);
+    }
+  };
+
+  return (
+    <Swipeable 
+      ref={swipeableRef}
+      renderLeftActions={onSwipeReply ? renderLeftActions : undefined}
+      onSwipeableOpen={(direction) => handleSwipeOpen(direction as 'left' | 'right')}
+      overshootLeft={false}
+      friction={2}
+    >
+      <TouchableOpacity 
+        style={[styles.container, isSender ? styles.senderRow : styles.receiverRow]} 
+        onLongPress={handleLongPress} 
+        activeOpacity={0.85}
+        delayLongPress={300}
+      >
+      {!isSender && (
+        <View style={{ marginRight: 8, alignSelf: 'flex-end', marginBottom: 4 }}>
+          <Avatar uri={senderAvatar} name={senderName || "Unknown"} size={28} />
+        </View>
+      )}
+      
+      <View style={[styles.bubble, { backgroundColor: finalBgColor, padding: type === 'code' ? 0 : (isMediaGroup ? 2 : 12), maxWidth: isMediaGroup ? '75%' : '80%' }, isSender ? styles.senderBubble : styles.receiverBubble, isRaw ? { elevation: 0, shadowOpacity: 0 } : {}]}>
+        {senderName && type !== 'code' && (
+          <Typography weight="semiBold" style={isRaw ? styles.rawSenderName : { color: isSender ? '#BBDEFB' : Colors[theme].primary, marginBottom: 2, fontSize: 9, lineHeight: 12 }}>
+            {senderName}
+          </Typography>
+        )}
+        
+        {replyToMessage && type !== 'code' && (
+          <View style={[styles.replyBanner, { backgroundColor: isSender ? (theme === 'dark' ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.1)') : (theme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)') }]}>
+            <View style={[styles.replyLine, { backgroundColor: isSender ? '#BBDEFB' : Colors[theme].primary }]} />
+            <View style={{ flex: 1, justifyContent: 'center' }}>
+              <Typography variant="caption" weight="semiBold" style={{ color: isSender ? '#BBDEFB' : Colors[theme].primary, marginBottom: 2 }}>{replyToMessage.senderName}</Typography>
+              <Typography variant="caption" style={{ color: isSender ? 'rgba(255,255,255,0.8)' : Colors[theme].textSecondary, fontSize: 11, lineHeight: 14 }} numberOfLines={1}>{replyToMessage.body || 'Attachment'}</Typography>
+            </View>
+          </View>
+        )}
+
+        {renderContent()}
+
+        {type !== 'code' && (
+          <View style={[styles.footer, isRaw ? styles.rawFooter : (isMediaGroup && message ? { paddingHorizontal: 8, paddingBottom: 4 } : {})]}>
+            <Typography 
+              style={[styles.timestamp, { color: isRaw ? '#FFFFFF' : (isSender ? 'rgba(255,255,255,0.7)' : Colors[theme].textSecondary) }]}
+            >
+              {timestamp} {isEdited && <Typography variant="caption" style={{ fontSize: 9, color: isRaw ? 'rgba(255,255,255,0.7)' : (isSender ? 'rgba(255,255,255,0.7)' : Colors[theme].textSecondary) }}>(edited)</Typography>}
+            </Typography>
+            
+            {isSender && status && (
+              <Ionicons 
+                name={status === 'sent' ? 'checkmark' : 'checkmark-done'} 
+                size={14} 
+                color={isRaw ? '#FFFFFF' : (status === 'read' ? '#60A5FA' : 'rgba(255,255,255,0.7)')} 
+                style={{ marginLeft: 4, marginTop: 1 }}
+              />
+            )}
+          </View>
+        )}
+      </View>
+
+      {isSender && (
+        <View style={{ marginLeft: 8, alignSelf: 'flex-end', marginBottom: 4 }}>
+          <Avatar uri={senderAvatar} name={senderName || "Unknown"} size={28} />
+        </View>
+      )}
     </TouchableOpacity>
+    </Swipeable>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 4,
-    paddingHorizontal: 16,
+    marginVertical: 6,
+    paddingHorizontal: 12,
     flexDirection: 'row',
   },
   senderRow: {
@@ -343,10 +456,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 4,
   },
+  replyBanner: {
+    flexDirection: 'row',
+    borderRadius: 8,
+    padding: 4,
+    paddingRight: 12,
+    marginBottom: 6,
+    overflow: 'hidden',
+    minWidth: 160,
+  },
+  replyLine: {
+    width: 4,
+    borderRadius: 2,
+    marginRight: 8,
+  },
   timestamp: {
-    fontSize: 9,
+    fontSize: 8,
     fontFamily: 'Inter_400Regular',
-    lineHeight: 12,
+    lineHeight: 10,
   },
   audioContainer: {
     flexDirection: 'row',
@@ -418,8 +545,47 @@ const styles = StyleSheet.create({
   codeHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 12,
     paddingVertical: 6,
     backgroundColor: '#2D2D2D',
+  },
+  codeMessageContainerRaw: {
+    backgroundColor: '#1E1E1E',
+    borderRadius: 18,
+    overflow: 'hidden',
+    width: '100%',
+  },
+  rawFooter: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 12,
+  },
+  mediaRaw: {
+    width: '100%',
+    aspectRatio: 0.8,
+    borderRadius: 18,
+  },
+  media: {
+    width: '100%',
+    aspectRatio: 0.9,
+    borderRadius: 8,
+  },
+  rawSenderName: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    color: '#FFF',
+    fontSize: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    zIndex: 10,
+    overflow: 'hidden',
   },
 });

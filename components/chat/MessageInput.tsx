@@ -1,4 +1,4 @@
-import { View, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Modal } from 'react-native';
+import { View, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Modal, Image, KeyboardAvoidingView, Platform, SafeAreaView } from 'react-native';
 import { CustomAlert as Alert } from '@/components/ui/CustomAlert';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -17,9 +17,12 @@ interface MessageInputProps {
   onSendCode?: (code: string) => Promise<void>;
   onTyping?: (isTyping: boolean) => void;
   disabled?: boolean;
+  replyingToMsg?: any;
+  editingMsg?: any;
+  onCancelAction?: () => void;
 }
 
-export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode, onTyping, disabled }: MessageInputProps) {
+export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode, onTyping, disabled, replyingToMsg, editingMsg, onCancelAction }: MessageInputProps) {
   const theme = useColorScheme() ?? 'light';
   const insets = useSafeAreaInsets();
   
@@ -34,6 +37,9 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode,
   const [codeSnippet, setCodeSnippet] = useState('');
   const [showVoiceToast, setShowVoiceToast] = useState(false);
   const isPressingRef = useRef(false);
+
+  const [previewMedia, setPreviewMedia] = useState<{ uri: string, type: 'image' | 'video' } | null>(null);
+  const [previewCaption, setPreviewCaption] = useState('');
 
   const displayVoiceToast = () => {
     setShowVoiceToast(true);
@@ -51,6 +57,21 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode,
     }
     return () => clearInterval(interval);
   }, [isRecording]);
+
+  useEffect(() => {
+    if (editingMsg) {
+      if (editingMsg.type === 'code') {
+        setIsCodeEditorOpen(true);
+        setCodeSnippet(editingMsg.body || '');
+      } else {
+        setText(editingMsg.body || '');
+      }
+    } else {
+      setText('');
+      setCodeSnippet('');
+      setIsCodeEditorOpen(false);
+    }
+  }, [editingMsg]);
 
   const handleSend = async () => {
     if (text.trim().length > 0 && onSendText && !isPressingRef.current) {
@@ -144,15 +165,26 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode,
     setIsAttachmentOpen(false);
     let result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images', 'videos'],
-      allowsEditing: true,
+      allowsEditing: false,
       quality: 0.8,
     });
     if (!result.canceled && onSendMedia) {
       const asset = result.assets[0];
-      setIsUploading(true);
-      await onSendMedia(asset.uri, asset.type === 'video' ? 'video' : 'image');
-      setIsUploading(false);
+      setPreviewMedia({ uri: asset.uri, type: asset.type === 'video' ? 'video' : 'image' });
     }
+  };
+
+  const handleSendPreview = async () => {
+    if (!previewMedia || !onSendMedia || isPressingRef.current) return;
+    isPressingRef.current = true;
+    setIsUploading(true);
+    const media = previewMedia;
+    const caption = previewCaption.trim();
+    setPreviewMedia(null);
+    setPreviewCaption('');
+    await onSendMedia(media.uri, media.type, caption.length > 0 ? caption : undefined);
+    setIsUploading(false);
+    isPressingRef.current = false;
   };
 
   const handleSelectDocument = async () => {
@@ -207,22 +239,84 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode,
     }
 
     return (
-    <View style={[styles.inputContainer, { backgroundColor: Colors[theme].inputBg, borderColor: 'transparent' }]}>
-        <TextInput
-          style={[styles.input, { color: Colors[theme].text }]}
-          placeholder="Message"
-          placeholderTextColor={Colors[theme].textSecondary}
-          value={text}
-          onChangeText={handleChangeText}
-          editable={!disabled && !isUploading}
-          multiline
-        />
-        <TouchableOpacity style={styles.cameraIcon} onPress={handlePickMedia} disabled={disabled || isUploading}>
-          <Ionicons name="attach-outline" size={24} color={Colors[theme].textSecondary} />
-        </TouchableOpacity>
+      <View style={[styles.inputContainer, { backgroundColor: Colors[theme].inputBg, borderColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 }]}>
+        {(replyingToMsg || editingMsg) && (
+          <View style={[styles.contextBanner, { backgroundColor: theme === 'dark' ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.04)' }]}>
+            <View style={[styles.replyLine, { backgroundColor: Colors[theme].primary }]} />
+            <View style={{ flex: 1, paddingVertical: 4 }}>
+              <Typography variant="caption" weight="semiBold" style={{ color: Colors[theme].primary }}>
+                {editingMsg ? 'Editing Message' : replyingToMsg?.senderName || 'Unknown'}
+              </Typography>
+              <Typography variant="small" color="secondary" numberOfLines={1}>
+                {editingMsg?.body || replyingToMsg?.body || 'Attachment'}
+              </Typography>
+            </View>
+            <TouchableOpacity onPress={onCancelAction} style={{ padding: 8, alignSelf: 'flex-start' }}>
+              <Ionicons name="close" size={20} color={Colors[theme].textSecondary} />
+            </TouchableOpacity>
+          </View>
+        )}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 16, paddingVertical: 8 }}>
+          <TextInput
+            style={[styles.input, { color: Colors[theme].text }]}
+            placeholder="Message"
+            placeholderTextColor={Colors[theme].textSecondary}
+            value={text}
+            onChangeText={handleChangeText}
+            editable={!disabled && !isUploading}
+            multiline
+          />
+          <TouchableOpacity style={styles.cameraIcon} onPress={handlePickMedia} disabled={disabled || isUploading}>
+            <Ionicons name="attach-outline" size={24} color={Colors[theme].textSecondary} />
+          </TouchableOpacity>
+        </View>
       </View>
     );
   };
+
+  const renderPreviewModal = () => (
+    <Modal visible={previewMedia !== null} animationType="slide" transparent={false} onRequestClose={() => setPreviewMedia(null)}>
+      <SafeAreaView style={[styles.previewModalContainer, { backgroundColor: theme === 'dark' ? '#000' : '#111' }]}>
+        <View style={styles.previewHeader}>
+          <TouchableOpacity onPress={() => setPreviewMedia(null)} style={styles.previewCloseBtn}>
+            <Ionicons name="close" size={28} color="#FFF" />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.previewContent}>
+          {previewMedia?.type === 'image' && (
+            <Image source={{ uri: previewMedia.uri }} style={styles.previewImage} resizeMode="contain" />
+          )}
+          {previewMedia?.type === 'video' && (
+            <View style={styles.previewVideoPlaceholder}>
+              <Ionicons name="videocam-outline" size={64} color="rgba(255,255,255,0.5)" />
+              <Typography variant="body" color="white" style={{ marginTop: 16 }}>Video selected</Typography>
+            </View>
+          )}
+        </View>
+
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={styles.previewFooter}>
+            <TextInput
+              style={styles.previewInput}
+              placeholder="Add a caption..."
+              placeholderTextColor="rgba(255,255,255,0.5)"
+              value={previewCaption}
+              onChangeText={setPreviewCaption}
+              multiline
+            />
+            <TouchableOpacity style={[styles.previewSendBtn, { backgroundColor: Colors[theme].primary }]} onPress={handleSendPreview}>
+              {isUploading ? (
+                <ActivityIndicator color="#FFF" size="small" />
+              ) : (
+                <Ionicons name="send" size={20} color="#FFF" style={{ marginLeft: 2 }} />
+              )}
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Modal>
+  );
 
   return (
     <View style={[
@@ -238,24 +332,27 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode,
           <ActivityIndicator size="small" color={Colors[theme].primary} />
         </View>
       ) : (
-        <TouchableOpacity style={styles.iconButton} onPress={handlePickMedia} disabled={disabled || isUploading}>
+        <TouchableOpacity style={styles.iconButton} onPress={handlePickMedia} disabled={disabled || isUploading || !!editingMsg}>
           <Ionicons name="add" size={28} color={Colors[theme].primary} />
         </TouchableOpacity>
       )}
-      
-      {showVoiceToast && (
-        <View style={styles.voiceToast}>
-          <Typography variant="small" style={{ color: '#FFFFFF' }}>Hold down to record</Typography>
-        </View>
-      )}
 
-      {renderInputArea()}
+      <View style={{ flex: 1, marginRight: 8 }}>
+
+        {showVoiceToast && (
+          <View style={styles.voiceToast}>
+            <Typography variant="small" style={{ color: '#FFFFFF' }}>Hold down to record</Typography>
+          </View>
+        )}
+
+        {renderInputArea()}
+      </View>
 
       <TouchableOpacity 
         style={[styles.sendButton, { backgroundColor: (text.length > 0 || isRecording) ? Colors[theme].primary : Colors[theme].inputBg }]}
         onPress={text.length > 0 ? handleSend : undefined}
-        onPressIn={text.length === 0 ? handleStartRecord : undefined}
-        onPressOut={text.length === 0 ? handleStopRecord : undefined}
+        onPressIn={(text.length === 0 && !editingMsg) ? handleStartRecord : undefined}
+        onPressOut={(text.length === 0 && !editingMsg) ? handleStopRecord : undefined}
         disabled={disabled || isUploading}
       >
         <Ionicons 
@@ -304,6 +401,8 @@ export function MessageInput({ onSendText, onSendMedia, onSendAudio, onSendCode,
          </TouchableOpacity>
       </Modal>
 
+      {renderPreviewModal()}
+
       {/* Code Editor Modal */}
       <Modal visible={isCodeEditorOpen} animationType="slide" onRequestClose={() => setIsCodeEditorOpen(false)}>
         <View style={[styles.codeEditorContainer, { backgroundColor: Colors[theme].background, paddingTop: insets.top }]}>
@@ -346,17 +445,32 @@ const styles = StyleSheet.create({
     padding: 8,
     marginBottom: 4,
   },
-  inputContainer: {
-    flex: 1,
+  contextBanner: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'stretch',
+    paddingRight: 8,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    marginBottom: 0,
+    overflow: 'hidden',
+    paddingVertical: 2,
+  },
+  replyLine: {
+    width: 4,
+    marginRight: 10,
+    marginLeft: 12,
+    marginVertical: 6,
+    borderRadius: 2,
+  },
+  inputContainer: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
     borderWidth: 1,
     borderRadius: 24,
     minHeight: 40,
-    maxHeight: 120,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    marginHorizontal: 8,
+    marginHorizontal: 0,
+    zIndex: 1,
+    overflow: 'hidden',
   },
   input: {
     flex: 1,
@@ -364,6 +478,7 @@ const styles = StyleSheet.create({
     paddingTop: 0,
     paddingBottom: 0,
     marginRight: 8,
+    maxHeight: 120,
   },
   cameraIcon: {
     marginBottom: 0,
@@ -445,5 +560,57 @@ const styles = StyleSheet.create({
     padding: 16,
     fontFamily: 'monospace',
     fontSize: 14,
+  },
+  previewModalContainer: {
+    flex: 1,
+  },
+  previewHeader: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  previewCloseBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  previewContent: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  previewImage: {
+    width: '100%',
+    height: '100%',
+  },
+  previewVideoPlaceholder: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  previewFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  previewInput: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 24,
+    color: '#FFF',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
+    maxHeight: 120,
+    marginRight: 12,
+  },
+  previewSendBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

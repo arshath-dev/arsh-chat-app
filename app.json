@@ -44,7 +44,9 @@
         {
           "android": {
             "packagingOptions": {
-              "pickFirst": ["META-INF/versions/9/OSGI-INF/MANIFEST.MF"]
+              "pickFirst": [
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+              ]
             }
           }
         }
@@ -68,7 +70,8 @@
             "backgroundColor": "#000000"
           }
         }
-      ]
+      ],
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true,

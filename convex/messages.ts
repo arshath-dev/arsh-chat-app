@@ -11,7 +11,8 @@ export const send = mutation({
     conversationId: v.id("conversations"), 
     body: v.optional(v.string()), 
     mediaId: v.optional(v.id("_storage")),
-    type: v.string() 
+    type: v.string(),
+    replyToId: v.optional(v.id("messages")),
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
@@ -81,6 +82,7 @@ export const send = mutation({
       mediaId: args.mediaId,
       type: args.type,
       isRead: false,
+      replyToId: args.replyToId,
     });
 
     await ctx.db.patch(args.conversationId, {
@@ -118,6 +120,47 @@ export const send = mutation({
   },
 });
 
+export const editMessage = mutation({
+  args: {
+    messageId: v.id("messages"),
+    body: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthenticated");
+
+    const me = await ctx.db
+      .query("users")
+      .withIndex("by_token", (q) => q.eq("tokenIdentifier", identity.tokenIdentifier))
+      .unique();
+
+    if (!me) throw new Error("User not found");
+
+    const message = await ctx.db.get(args.messageId);
+    if (!message) throw new Error("Message not found");
+
+    if (message.senderId !== me._id) {
+      throw new Error("You can only edit your own messages");
+    }
+
+    if (message.type !== "text" && message.type !== "code") {
+      throw new Error("You can only edit text or code messages");
+    }
+
+    // 30 minute edit window (30 * 60 * 1000 ms)
+    const THIRTY_MINUTES = 30 * 60 * 1000;
+    if (Date.now() - message._creationTime > THIRTY_MINUTES) {
+      throw new Error("Edit window has expired");
+    }
+
+    await ctx.db.patch(message._id, {
+      body: args.body,
+      isEdited: true,
+      editedAt: Date.now(),
+    });
+  },
+});
+
 export const list = query({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {
@@ -149,10 +192,28 @@ export const list = query({
         if (m.mediaId) {
           mediaUrl = await ctx.storage.getUrl(m.mediaId);
         }
+        let replyToMessage = undefined;
+        if (m.replyToId) {
+          const repliedMsg = await ctx.db.get(m.replyToId);
+          if (repliedMsg && !repliedMsg.isDeleted) {
+            const repliedSender = await ctx.db.get(repliedMsg.senderId);
+            replyToMessage = {
+              body: repliedMsg.body,
+              type: repliedMsg.type,
+              senderName: repliedSender?.name || repliedSender?.handle || 'Unknown',
+            };
+          }
+        }
+        
+        const sender = await ctx.db.get(m.senderId);
+        
         return {
           ...m,
           mediaUrl,
-          isMe: m.senderId === me._id
+          isMe: m.senderId === me._id,
+          senderName: sender?.name || sender?.handle || 'Unknown',
+          senderAvatar: sender?.avatarUrl,
+          replyToMessage,
         };
       })
     );
@@ -210,16 +271,8 @@ export const deleteMessage = mutation({
       throw new Error("Unauthorized access to this message");
     }
 
-    if (args.deleteType === "everyone") {
-      if (m.senderId !== me._id) throw new Error("Unauthorized");
-      await ctx.db.patch(m._id, { isDeleted: true });
-    } else {
-      const deletedFor = m.deletedFor || [];
-      if (!deletedFor.includes(me._id)) {
-        deletedFor.push(me._id);
-        await ctx.db.patch(m._id, { deletedFor });
-      }
-    }
+    // Hard delete message from database
+    await ctx.db.delete(m._id);
   }
 });
 
@@ -291,11 +344,7 @@ export const clearChat = mutation({
       .collect();
 
     for (const m of messages) {
-      const deletedFor = m.deletedFor || [];
-      if (!deletedFor.includes(me._id)) {
-        deletedFor.push(me._id);
-        await ctx.db.patch(m._id, { deletedFor });
-      }
+      await ctx.db.delete(m._id);
     }
   }
 });

@@ -3,43 +3,55 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Typography } from '@/components/ui/Typography';
 import { ChatListItem } from '@/components/chat/ChatListItem';
+import { ConversationActionSheet } from '@/components/chat/ConversationActionSheet';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useQuery } from 'convex/react';
 import { api } from '../convex/_generated/api';
+import { useState } from 'react';
 
 export default function ArchivedChatsScreen() {
   const router = useRouter();
   const theme = useColorScheme() ?? 'light';
   
   const rawChats = useQuery(api.conversations.listArchived);
+  const me = useQuery(api.users.me);
+  
+  const [selectedChat, setSelectedChat] = useState<any>(null);
 
-  const formattedChats = (rawChats || []).map(c => {
-    const date = new Date(c.updatedAt);
+  const formattedChats = (rawChats || []).filter(Boolean).map(c => {
+    const chat = c!;
+    const date = new Date(chat.updatedAt);
     const isToday = new Date().toDateString() === date.toDateString();
     const timestamp = isToday 
       ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
       : date.toLocaleDateString();
 
-    const name = c.otherUser?.name || c.otherUser?.email || 'Unknown';
-    let lastMessageText = 'Started a conversation';
-    if (c.lastMessage) {
-      if (c.lastMessage.type === 'text') lastMessageText = c.lastMessage.body || '';
-      else if (c.lastMessage.type === 'image') lastMessageText = '📷 Photo';
-      else if (c.lastMessage.type === 'audio') lastMessageText = '🎤 Voice Message';
-      else if (c.lastMessage.type === 'video') lastMessageText = '🎥 Video';
-      else if (c.lastMessage.type === 'document') lastMessageText = '📄 Document';
+    const name: string = chat.isGroup
+      ? (chat.groupName || 'Group')
+      : (chat.otherUser?.name || chat.otherUser?.email || 'Unknown');
+    const avatarUrl = chat.isGroup ? chat.groupAvatar : (chat.otherUser?.avatarUrl ?? undefined);
+
+    let lastMessageText = chat.isGroup ? 'Group created' : 'Started a conversation';
+    if (chat.lastMessage) {
+      if (chat.lastMessage.type === 'text') lastMessageText = chat.lastMessage.body || '';
+      else if (chat.lastMessage.type === 'image') lastMessageText = '📷 Photo';
+      else if (chat.lastMessage.type === 'audio') lastMessageText = '🎤 Voice message';
+      else if (chat.lastMessage.type === 'video') lastMessageText = '🎥 Video';
+      else if (chat.lastMessage.type === 'document') lastMessageText = '📄 Document';
     }
 
     return {
-      id: c.id,
+      id: chat.id,
       name,
-      avatarUrl: c.otherUser?.avatarUrl,
+      avatarUrl,
       lastMessage: lastMessageText,
-      lastMessageStatus: c.lastMessageStatus,
+      lastMessageStatus: chat.lastMessageStatus,
       timestamp,
-      unreadCount: c.unreadCount,
-      isOnline: c.otherUser?.isOnline || false,
+      unreadCount: chat.unreadCount,
+      isOnline: chat.isGroup ? false : (chat.otherUser?.isOnline || false),
+      isGroup: chat.isGroup,
+      isMuted: (me?.mutedConversations || []).includes(chat.id as any),
     };
   });
 
@@ -60,7 +72,12 @@ export default function ArchivedChatsScreen() {
         <FlatList
           data={formattedChats}
           keyExtractor={item => item.id}
-          renderItem={({ item }) => <ChatListItem item={item as any} />}
+          renderItem={({ item }) => (
+            <ChatListItem 
+              item={item as any} 
+              onLongPress={() => setSelectedChat(item)}
+            />
+          )}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
@@ -80,6 +97,12 @@ export default function ArchivedChatsScreen() {
           }
         />
       )}
+      
+      <ConversationActionSheet 
+        item={selectedChat}
+        onClose={() => setSelectedChat(null)}
+        isArchiveView={true}
+      />
     </View>
   );
 }

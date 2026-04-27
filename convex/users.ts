@@ -461,3 +461,30 @@ export const getBlocked = query({
     return users;
   },
 });
+
+export const getProfileStats = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const sent = await ctx.db
+      .query("connections")
+      .withIndex("by_fromId", (q) => q.eq("fromId", args.userId))
+      .collect();
+    const received = await ctx.db
+      .query("connections")
+      .withIndex("by_toId", (q) => q.eq("toId", args.userId))
+      .collect();
+    
+    const friendsCount = 
+      sent.filter(c => c.status === "accepted").length + 
+      received.filter(c => c.status === "accepted").length;
+
+    const hypes = await ctx.db
+      .query("hypes")
+      .withIndex("by_toId", (q) => q.eq("toId", args.userId))
+      .collect();
+    
+    const hypesCount = hypes.length;
+
+    return { friendsCount, hypesCount };
+  }
+});

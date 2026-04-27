@@ -57,13 +57,16 @@ export const sendRequest = mutation({
       .query("connections")
       .withIndex("by_pair", (q) => q.eq("fromId", me._id).eq("toId", args.toId))
       .unique();
-    if (exists) throw new Error("Request already sent");
+    if (exists) {
+      if (exists.status === "accepted") return "already_friends";
+      return "request_sent";
+    }
 
     const reverse = await ctx.db
       .query("connections")
       .withIndex("by_pair", (q) => q.eq("fromId", args.toId).eq("toId", me._id))
       .unique();
-    if (reverse?.status === "accepted") throw new Error("Already friends");
+    if (reverse?.status === "accepted") return "already_friends";
 
     // If they already sent us a request → auto-accept (mutual)
     if (reverse?.status === "pending") {
@@ -194,6 +197,27 @@ export const listFriends = query({
     const received = await ctx.db
       .query("connections")
       .withIndex("by_toId", (q) => q.eq("toId", me._id))
+      .collect();
+
+    const accepted = [
+      ...sent.filter(c => c.status === "accepted").map(c => c.toId),
+      ...received.filter(c => c.status === "accepted").map(c => c.fromId),
+    ];
+
+    return Promise.all(accepted.map(id => ctx.db.get(id)));
+  },
+});
+
+export const getUserFriends = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const sent = await ctx.db
+      .query("connections")
+      .withIndex("by_fromId", (q) => q.eq("fromId", args.userId))
+      .collect();
+    const received = await ctx.db
+      .query("connections")
+      .withIndex("by_toId", (q) => q.eq("toId", args.userId))
       .collect();
 
     const accepted = [

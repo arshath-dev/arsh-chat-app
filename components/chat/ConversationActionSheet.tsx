@@ -26,9 +26,10 @@ interface ConversationActionItem {
 interface ConversationActionSheetProps {
   item: ConversationActionItem | null;
   onClose: () => void;
+  isArchiveView?: boolean;
 }
 
-export function ConversationActionSheet({ item, onClose }: ConversationActionSheetProps) {
+export function ConversationActionSheet({ item, onClose, isArchiveView }: ConversationActionSheetProps) {
   const theme = useColorScheme() ?? 'light';
   const router = useRouter();
   const slideAnim = useRef(new Animated.Value(400)).current;
@@ -176,6 +177,11 @@ export function ConversationActionSheet({ item, onClose }: ConversationActionShe
     },
   ];
 
+  // Filter actions based on the context
+  const filteredActions = isArchiveView
+    ? ACTIONS.filter(a => ['archive', 'clear', 'delete'].includes(a.key))
+    : ACTIONS;
+
   return (
     <Modal visible={!!item} transparent animationType="none" onRequestClose={onClose}>
       {/* Dimmed backdrop */}
@@ -205,7 +211,7 @@ export function ConversationActionSheet({ item, onClose }: ConversationActionShe
         </View>
 
         {/* Actions */}
-        {ACTIONS.map((action, i) => (
+        {filteredActions.map((action, i) => (
           <TouchableOpacity
             key={action.key}
             style={[

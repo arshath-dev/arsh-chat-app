@@ -121,3 +121,18 @@ export const listReceivedHypes = query({
     );
   },
 });
+
+export const getUserHypes = query({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const hypes = await ctx.db
+      .query("hypes")
+      .withIndex("by_toId", (q) => q.eq("toId", args.userId))
+      .order("desc")
+      .collect();
+
+    return Promise.all(
+      hypes.map(async (h) => await ctx.db.get(h.fromId))
+    );
+  },
+});

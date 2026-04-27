@@ -29,6 +29,7 @@ export default function ProfileScreen() {
   const theme = useColorScheme() ?? 'light';
 
   const me = useQuery(api.users.me);
+  const stats = useQuery(api.users.getProfileStats, me?._id ? { userId: me._id } : 'skip');
   const updateProfile = useMutation(api.users.updateProfile);
 
   const [name, setName] = useState('');
@@ -72,7 +73,7 @@ export default function ProfileScreen() {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.container, { backgroundColor: Colors[theme].background }]}
     >
       {/* Header */}
@@ -115,6 +116,27 @@ export default function ProfileScreen() {
         <Typography variant="small" color="secondary" style={styles.avatarHint}>
           Tap the palette to change your avatar
         </Typography>
+
+        {stats && (
+          <View style={styles.statsContainer}>
+            <TouchableOpacity 
+              style={[styles.statBox, { backgroundColor: Colors[theme].surfaceElevated }]}
+              onPress={() => router.push(`/stats/${me?._id}?type=friends` as any)}
+              activeOpacity={0.7}
+            >
+              <Typography variant="heading" weight="semiBold" color="primary">{stats.friendsCount}</Typography>
+              <Typography variant="caption" color="secondary">Friends</Typography>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.statBox, { backgroundColor: Colors[theme].surfaceElevated }]}
+              onPress={() => router.push(`/stats/${me?._id}?type=hypes` as any)}
+              activeOpacity={0.7}
+            >
+              <Typography variant="heading" weight="semiBold" color="primary">{stats.hypesCount}</Typography>
+              <Typography variant="caption" color="secondary">Hypes 🔥</Typography>
+            </TouchableOpacity>
+          </View>
+        )}
 
         <Input label="Name" value={name} onChangeText={setName} editable={!loading && me !== undefined} />
         <View style={{ marginTop: 12 }} />
@@ -222,4 +244,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8,
   },
   saveButton: { marginTop: 16 },
+  statsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 24,
+    gap: 16,
+  },
+  statBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 16,
+    minWidth: 110,
+  },
 });

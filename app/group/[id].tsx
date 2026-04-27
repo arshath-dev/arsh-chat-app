@@ -21,10 +21,11 @@ export default function GroupInfoScreen() {
 
   const convo = useQuery(api.conversations.get, { conversationId: id as any });
   const me = useQuery(api.users.me);
-  const allUsers = useQuery(api.users.getAll) || [];
+  const myFriends = useQuery(api.connections.listFriends) || [];
 
   const updateGroup = useMutation(api.conversations.updateGroup);
   const leaveGroup = useMutation(api.conversations.leaveGroup);
+  const sendFriendRequest = useMutation(api.connections.sendRequest);
 
   const [isEditingName, setIsEditingName] = useState(false);
   const [editedName, setEditedName] = useState('');
@@ -50,8 +51,9 @@ export default function GroupInfoScreen() {
   const isAdmin = (convo.adminIds || []).includes(me._id as any);
   const members = convo.members || [];
 
-  // Users not already in the group
-  const nonMembers = allUsers.filter(u => {
+  // Friends not already in the group (eligible to be added directly)
+  const nonMemberFriends = myFriends.filter(u => {
+    if (!u) return false;
     const memberIds = members.map((m: any) => m?._id);
     const q = addSearch.toLowerCase();
     return !memberIds.includes(u._id) && (
@@ -136,6 +138,15 @@ export default function GroupInfoScreen() {
   const handleAddMember = async (targetId: string) => {
     await updateGroup({ conversationId: id as any, action: 'addMember', targetUserId: targetId as any });
     setAddSearch('');
+  };
+
+  const handleSendRequest = async (targetId: string, targetName: string) => {
+    try {
+      await sendFriendRequest({ targetId: targetId as any });
+      Alert.alert('Friend Request Sent', `A friend request has been sent to ${targetName}. Once they accept, you can add them to this group.`);
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not send friend request.');
+    }
   };
 
   return (
@@ -294,46 +305,57 @@ export default function GroupInfoScreen() {
         <View style={styles.modalBg}>
           <View style={[styles.modalContent, { backgroundColor: Colors[theme].surface }]}>
             <View style={styles.modalHeader}>
-              <Typography variant="subheading" weight="semiBold">Add Members</Typography>
+              <Typography variant="subheading" weight="semiBold">Add Friends</Typography>
               <TouchableOpacity onPress={() => setShowAddMember(false)}>
                 <Ionicons name="close-circle" size={28} color={Colors[theme].textSecondary} />
               </TouchableOpacity>
             </View>
+
             <View style={[styles.searchBar, { backgroundColor: Colors[theme].inputBg }]}>
               <Ionicons name="search" size={18} color={Colors[theme].textSecondary} />
               <TextInput
                 style={[styles.searchInput, { color: Colors[theme].text }]}
-                placeholder="Search users..."
+                placeholder="Search friends..."
                 placeholderTextColor={Colors[theme].textSecondary}
                 value={addSearch}
                 onChangeText={setAddSearch}
                 autoFocus
               />
             </View>
+
             <ScrollView>
-              {nonMembers.length === 0
-                ? (
-                  <View style={styles.emptyState}>
-                    <Typography variant="body" color="secondary">
-                      {addSearch ? 'No users found' : 'All contacts are already members'}
-                    </Typography>
-                  </View>
-                )
-                : nonMembers.map(u => (
+              {myFriends.length === 0 ? (
+                <View style={styles.emptyState}>
+                  <Ionicons name="people-outline" size={48} color={Colors[theme].textSecondary} style={{ marginBottom: 12 }} />
+                  <Typography variant="body" weight="semiBold" style={{ marginBottom: 8 }}>No Friends Yet</Typography>
+                  <Typography variant="small" color="secondary" style={{ textAlign: 'center' }}>
+                    You can only add friends to a group. Go to Search to find and connect with people.
+                  </Typography>
+                </View>
+              ) : nonMemberFriends.length === 0 ? (
+                <View style={styles.emptyState}>
+                  <Typography variant="body" color="secondary">
+                    {addSearch ? 'No friends match your search' : 'All your friends are already in this group!'}
+                  </Typography>
+                </View>
+              ) : (
+                nonMemberFriends.map(u => (
                   <TouchableOpacity
-                    key={u._id}
+                    key={u!._id}
                     style={[styles.memberRow, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(150,150,150,0.1)' }]}
-                    onPress={() => { handleAddMember(u._id); setShowAddMember(false); }}
+                    onPress={() => { handleAddMember(u!._id); setShowAddMember(false); }}
                   >
-                    <Avatar uri={u.avatarUrl} name={u.name || u.email || 'User'} size={44} />
+                    <Avatar uri={u!.avatarUrl} name={u!.name || u!.email || 'User'} size={44} />
                     <View style={styles.memberInfo}>
-                      <Typography variant="body" weight="semiBold">{u.name || u.phone || u.email || 'Unknown'}</Typography>
-                      <Typography variant="small" color="secondary">{u.about || 'Available'}</Typography>
+                      <Typography variant="body" weight="semiBold">{u!.name || u!.phone || u!.email || 'Unknown'}</Typography>
+                      <Typography variant="small" color="secondary">{u!.handle ? `@${u!.handle}` : (u!.about || 'Available')}</Typography>
                     </View>
-                    <Ionicons name="person-add-outline" size={20} color={Colors[theme].primary} />
+                    <View style={[styles.addBadge, { backgroundColor: Colors[theme].primary }]}>
+                      <Ionicons name="person-add" size={16} color="#FFF" />
+                    </View>
                   </TouchableOpacity>
                 ))
-              }
+              )}
             </ScrollView>
           </View>
         </View>
@@ -474,5 +496,13 @@ const styles = StyleSheet.create({
   emptyState: {
     alignItems: 'center',
     marginTop: 40,
+    paddingHorizontal: 24,
+  },
+  addBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

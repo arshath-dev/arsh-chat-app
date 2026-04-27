@@ -19,6 +19,8 @@ export default function SettingsScreen() {
   const { signOut } = useAuth();
   const insets = useSafeAreaInsets();
   const me = useQuery(api.users.me);
+  const friends = useQuery(api.connections.listFriends);
+  const hypes = useQuery(api.hypes.listReceivedHypes);
 
   const SETTINGS_GROUPS = [
     {
@@ -34,6 +36,12 @@ export default function SettingsScreen() {
       items: [
         { icon: 'star-outline',   label: 'Favourites',    route: '/settings/favorites', color: '#FFD93D' },
         { icon: 'ban-outline',    label: 'Blocked Users', route: '/settings/blocked',   color: '#FF4D6D' },
+      ],
+    },
+    {
+      title: 'APPEARANCE',
+      items: [
+        { icon: 'text-outline',          label: 'Text Size',         route: '/settings/appearance',    color: '#00D1FF' },
       ],
     },
     {
@@ -113,6 +121,19 @@ export default function SettingsScreen() {
             )}
           </LinearGradient>
         </TouchableOpacity>
+
+        {/* Stats Row */}
+        <View style={styles.statsContainer}>
+          <TouchableOpacity style={[styles.statBox, { backgroundColor: Colors[theme].surface }]} onPress={() => router.push('/settings/friends' as any)} activeOpacity={0.7}>
+            <Typography variant="heading" weight="semiBold">{friends?.length || 0}</Typography>
+            <Typography variant="caption" color="secondary" style={{ marginTop: 2 }}>Friends</Typography>
+          </TouchableOpacity>
+          <View style={{ width: 12 }} />
+          <TouchableOpacity style={[styles.statBox, { backgroundColor: Colors[theme].surface }]} onPress={() => router.push('/settings/hypes' as any)} activeOpacity={0.7}>
+            <Typography variant="heading" weight="semiBold">{hypes?.length || 0}</Typography>
+            <Typography variant="caption" color="secondary" style={{ marginTop: 2 }}>Hypes</Typography>
+          </TouchableOpacity>
+        </View>
 
         {/* Setting Groups */}
         {SETTINGS_GROUPS.map((group, gi) => (
@@ -221,6 +242,22 @@ const styles = StyleSheet.create({
   profileInfo: {
     flex: 1,
     marginLeft: 16,
+  },
+  statsContainer: {
+    flexDirection: 'row',
+    marginHorizontal: 20,
+    marginBottom: 24,
+  },
+  statBox: {
+    flex: 1,
+    borderRadius: Radius.xl,
+    padding: 16,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    elevation: 2,
   },
   handlePill: {
     marginTop: 4,

@@ -25,6 +25,8 @@ export default function TabLayout() {
   const me = useQuery(api.users.me);
   const router = useRouter();
   const incomingRequests = useQuery(api.connections.listIncomingRequests) || [];
+  const friendsStories = useQuery(api.stories.getFriendsStories) || [];
+  const hasUnseenStories = (friendsStories as any[]).some((g: any) => g.hasUnseen);
 
   useEffect(() => {
     if (isAuthenticated && user && user.primaryEmailAddress) {
@@ -117,6 +119,22 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? [styles.activeIconBg, { backgroundColor: Colors[colorScheme].surfaceElevated }] : undefined}>
               <Ionicons size={24} name={focused ? 'chatbubbles' : 'chatbubbles-outline'} color={focused ? Colors[colorScheme].primary : color} />
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="stories"
+        options={{
+          title: 'Stories',
+          tabBarIcon: ({ color, focused }) => (
+            <View style={focused ? [styles.activeIconBg, { backgroundColor: Colors[colorScheme].surfaceElevated }] : undefined}>
+              <Ionicons size={24} name={focused ? 'play-circle' : 'play-circle-outline'} color={focused ? Colors[colorScheme].primary : color} />
+              {hasUnseenStories && (
+                <View style={styles.badge}>
+                  <View style={styles.badgeDot} />
+                </View>
+              )}
             </View>
           ),
         }}

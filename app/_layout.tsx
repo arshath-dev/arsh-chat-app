@@ -12,7 +12,6 @@ LogBox.ignoreLogs([
   'Clerk: Clerk has been loaded with development keys',
   'The native view manager for module(ExpoLinearGradient)',
   'Unable to get the view config',
-  '[expo-av]: Expo AV has been deprecated',
 ]);
 
 Notifications.setNotificationHandler({
@@ -32,6 +31,7 @@ import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
 import { ConvexReactClient } from 'convex/react';
 import { ConvexProviderWithAuth } from 'convex/react';
 import { useUnifiedAuth } from '@/hooks/use-unified-auth';
+import { FontSizeProvider } from '@/hooks/use-font-size';
 
 const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL!, {
   unsavedChangesWarning: false,
@@ -94,6 +94,9 @@ function InitialLayout() {
         <Stack.Screen name="search" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="media-preview" />
+        <Stack.Screen name="story/view" options={{ animation: 'fade', presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="story/create" options={{ animation: 'slide_from_bottom', presentation: 'modal' }} />
+        <Stack.Screen name="story/manage" options={{ animation: 'slide_from_right' }} />
       </Stack>
       <AlertRoot />
       <StatusBar style="auto" />
@@ -101,15 +104,21 @@ function InitialLayout() {
   );
 }
 
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+
 export default function RootLayout() {
   return (
-    <ClerkProvider
-      publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
-      tokenCache={tokenCache}
-    >
-      <ConvexProviderWithAuth client={convex} useAuth={useUnifiedAuth}>
-        <InitialLayout />
-      </ConvexProviderWithAuth>
-    </ClerkProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ClerkProvider
+        publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
+        tokenCache={tokenCache}
+      >
+        <ConvexProviderWithAuth client={convex} useAuth={useUnifiedAuth}>
+          <FontSizeProvider>
+            <InitialLayout />
+          </FontSizeProvider>
+        </ConvexProviderWithAuth>
+      </ClerkProvider>
+    </GestureHandlerRootView>
   );
 }

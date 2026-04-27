@@ -22,17 +22,21 @@ interface ChatItem {
   isOnline?: boolean;
   isGroup?: boolean;
   isMuted?: boolean;
+  otherUserId?: string;
 }
 
 interface ChatListItemProps {
   item: ChatItem;
   onLongPress?: (item: ChatItem) => void;
+  storyStatus?: { hasStories: boolean; hasUnseen: boolean };
 }
 
-export function ChatListItem({ item, onLongPress }: ChatListItemProps) {
+export function ChatListItem({ item, onLongPress, storyStatus }: ChatListItemProps) {
   const router = useRouter();
   const theme = useColorScheme() ?? 'light';
   const hasUnread = !!item.unreadCount && item.unreadCount > 0;
+  const hasStory = !item.isGroup && storyStatus?.hasStories;
+  const hasUnseenStory = hasStory && storyStatus?.hasUnseen;
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -69,6 +73,16 @@ export function ChatListItem({ item, onLongPress }: ChatListItemProps) {
         <View style={[styles.inner, !hasUnread && styles.innerPadded]}>
           {/* Avatar */}
           <View style={styles.avatarWrap}>
+            {/* Story ring */}
+            {hasStory && (
+              <View style={[
+                styles.storyRing,
+                {
+                  borderColor: hasUnseenStory ? Colors[theme].primary : Colors[theme].textSecondary + '60',
+                  borderWidth: hasUnseenStory ? 2.5 : 1.5,
+                }
+              ]} />
+            )}
             <Avatar uri={item.avatarUrl} name={item.name} size={54} isOnline={item.isOnline} />
             {item.isGroup && (
               <View style={[styles.groupBadge, { backgroundColor: Colors[theme].primary }]}>
@@ -160,7 +174,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12, paddingHorizontal: 12,
   },
   innerPadded: { paddingHorizontal: 16 },
-  avatarWrap: { position: 'relative', marginRight: 14 },
+  avatarWrap: { position: 'relative', marginRight: 14, width: 62, height: 62, justifyContent: 'center', alignItems: 'center' },
+  storyRing: {
+    position: 'absolute',
+    width: 62, height: 62, borderRadius: 31,
+    borderWidth: 2.5,
+  },
   groupBadge: {
     position: 'absolute', bottom: 0, right: 0,
     width: 18, height: 18, borderRadius: 9,

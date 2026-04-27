@@ -13,9 +13,9 @@ import { useQuery, useMutation } from 'convex/react';
 import { api } from '../../convex/_generated/api';
 import { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Video, ResizeMode } from 'expo-av';
 import { Paths } from 'expo-file-system';
 import { downloadAsync } from 'expo-file-system/legacy';
+import { FullscreenMediaPlayer, MediaItem } from '@/components/ui/FullscreenMediaPlayer';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -44,6 +44,7 @@ export default function ChatScreen() {
   const sendRequest = useMutation(api.connections.sendRequest);
   
   const sendMessage = useMutation(api.messages.send);
+  const editMessage = useMutation(api.messages.editMessage);
   const setTyping = useMutation(api.conversations.setTyping);
   const markRead = useMutation(api.messages.markRead);
   const generateUploadUrl = useMutation(api.messages.generateUploadUrl);
@@ -53,11 +54,15 @@ export default function ChatScreen() {
   const [forwardingMsgId, setForwardingMsgId] = useState<string | null>(null);
   const [optionsMsgId, setOptionsMsgId] = useState<string | null>(null);
   const [activeMediaIndex, setActiveMediaIndex] = useState<number | null>(null);
-  const [isSavingGallery, setIsSavingGallery] = useState(false);
   const [isForwarding, setIsForwarding] = useState(false);
+  
+  const [replyingToMsgId, setReplyingToMsgId] = useState<string | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
 
   const mediaMessages = messages?.filter(m => m.type === 'image' || m.type === 'video' && !m.isDeleted) || [];
   const optionsMsg = messages?.find(m => m._id === optionsMsgId);
+  const replyingToMsg = messages?.find(m => m._id === replyingToMsgId);
+  const editingMsg = messages?.find(m => m._id === editingMsgId);
 
   const isBlocked = convo?.isGroup ? false : ((me?.blockedUsers || []).includes(convo?.otherUser?._id as any) || 
                     (convo?.otherUser?.blockedUsers || []).includes(me?._id as any));
@@ -79,28 +84,46 @@ export default function ChatScreen() {
 
   const handleSendText = async (text: string) => {
     try {
-      await sendMessage({
-        conversationId: id as any,
-        type: 'text',
-        body: text,
-      });
+      if (editingMsgId) {
+        await editMessage({ messageId: editingMsgId as any, body: text });
+        setEditingMsgId(null);
+      } else {
+        await sendMessage({
+          conversationId: id as any,
+          type: 'text',
+          body: text,
+          replyToId: replyingToMsgId as any || undefined,
+        });
+        setReplyingToMsgId(null);
+      }
     } catch (e: any) {
       if (e.message?.includes('Message blocked')) {
         Alert.alert("Blocked", "You cannot send messages to this user because of a block.");
+      } else {
+        Alert.alert("Error", e.message);
       }
     }
   };
 
   const handleSendCode = async (code: string) => {
     try {
-      await sendMessage({
-        conversationId: id as any,
-        type: 'code',
-        body: code,
-      });
+      if (editingMsgId) {
+        await editMessage({ messageId: editingMsgId as any, body: code });
+        setEditingMsgId(null);
+      } else {
+        await sendMessage({
+          conversationId: id as any,
+          type: 'code',
+          body: code,
+          replyToId: replyingToMsgId as any || undefined,
+        });
+        setReplyingToMsgId(null);
+      }
     } catch (e: any) {
       if (e.message?.includes('Message blocked')) {
         Alert.alert("Blocked", "You cannot send messages to this user because of a block.");
+      } else {
+        Alert.alert("Error", e.message);
       }
     }
   };
@@ -174,36 +197,6 @@ export default function ChatScreen() {
     if (idx !== -1) setActiveMediaIndex(idx);
   };
 
-  const saveCurrentMediaToGallery = async (url: string, isVideo: boolean) => {
-    try {
-      setIsSavingGallery(true);
-      let MediaLibrary;
-      try {
-        MediaLibrary = require('expo-media-library');
-      } catch (err) {
-        Alert.alert("Notice", "Gallery save requires a native app rebuild.");
-        return;
-      }
-      
-      const { status } = await MediaLibrary.requestPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert("Permission Required", "Need gallery permissions to save media.");
-        return;
-      }
-      const extension = isVideo ? '.mp4' : '.jpg';
-      const fileUri = Paths.cache.uri + 'temp_media_' + Date.now() + extension;
-      
-      await downloadAsync(url, fileUri);
-      await MediaLibrary.saveToLibraryAsync(fileUri);
-      Alert.alert("Success", "Saved to gallery!");
-    } catch (e) {
-      console.error(e);
-      Alert.alert("Error", "Could not save to gallery. Ensure you have the latest native build.");
-    } finally {
-      setIsSavingGallery(false);
-    }
-  };
-
   const renderHeader = () => {
     if (!convo) return <View style={styles.header} />;
     
@@ -239,7 +232,7 @@ export default function ChatScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={[styles.container, { backgroundColor: Colors[theme].background }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 60 : 0}>
+    <KeyboardAvoidingView style={[styles.container, { backgroundColor: Colors[theme].background }]} behavior={Platform.OS === 'ios' ? 'padding' : 'padding'} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}>
       {renderHeader()}
 
       <ImageBackground source={{ uri: 'https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png' }} style={styles.bgExpanded} imageStyle={{ opacity: theme === 'dark' ? 0.05 : 0.4 }}>
@@ -264,6 +257,11 @@ export default function ChatScreen() {
                   isDeleted={item.isDeleted}
                   onOptionsPress={setOptionsMsgId}
                   onMediaPress={handleMediaPress}
+                  senderName={(item as any).senderName}
+                  senderAvatar={(item as any).senderAvatar}
+                  replyToMessage={(item as any).replyToMessage}
+                  isEdited={(item as any).isEdited}
+                  onSwipeReply={(msgId) => setReplyingToMsgId(msgId)}
                 />
               );
             }}
@@ -301,7 +299,17 @@ export default function ChatScreen() {
           </TouchableOpacity>
         </View>
       ) : (
-        <MessageInput onSendText={handleSendText} onSendCode={handleSendCode} onSendMedia={handleSendMedia} onSendAudio={handleSendAudio} onTyping={handleTyping} disabled={convo === undefined} />
+        <MessageInput 
+          onSendText={handleSendText} 
+          onSendCode={handleSendCode} 
+          onSendMedia={handleSendMedia} 
+          onSendAudio={handleSendAudio} 
+          onTyping={handleTyping} 
+          disabled={convo === undefined} 
+          replyingToMsg={replyingToMsg}
+          editingMsg={editingMsg}
+          onCancelAction={() => { setReplyingToMsgId(null); setEditingMsgId(null); }}
+        />
       )}
 
       {/* Forward Modal */}
@@ -337,15 +345,27 @@ export default function ChatScreen() {
             <View style={[styles.optionsContent, { backgroundColor: Colors[theme].surface }]} onStartShouldSetResponder={() => true}>
                <View style={styles.dragHandle} />
                
+               <TouchableOpacity style={styles.optionRow} onPress={() => { setReplyingToMsgId(optionsMsgId); setOptionsMsgId(null); }}>
+                 <Ionicons name="arrow-undo-outline" size={24} color={Colors[theme].text} />
+                 <Typography variant="body" weight="semiBold" style={[styles.optionText, { color: Colors[theme].text }]}>Reply</Typography>
+               </TouchableOpacity>
+
+               {optionsMsg?.isMe && (optionsMsg.type === 'text' || optionsMsg.type === 'code') && (Date.now() - optionsMsg._creationTime <= 30 * 60 * 1000) && (
+                 <TouchableOpacity style={styles.optionRow} onPress={() => { setEditingMsgId(optionsMsgId); setOptionsMsgId(null); }}>
+                   <Ionicons name="pencil-outline" size={24} color={Colors[theme].text} />
+                   <Typography variant="body" weight="semiBold" style={[styles.optionText, { color: Colors[theme].text }]}>Edit</Typography>
+                 </TouchableOpacity>
+               )}
+               
                <TouchableOpacity style={styles.optionRow} onPress={() => { setForwardingMsgId(optionsMsgId); setOptionsMsgId(null); }}>
-                 <Ionicons name="arrow-undo-outline" size={24} color={Colors[theme].text} style={{ transform: [{ scaleX: -1 }] }} />
+                 <Ionicons name="arrow-redo-outline" size={24} color={Colors[theme].text} />
                  <Typography variant="body" weight="semiBold" style={[styles.optionText, { color: Colors[theme].text }]}>Forward</Typography>
                </TouchableOpacity>
                
                {optionsMsg?.isMe && (
                  <TouchableOpacity style={styles.optionRow} onPress={() => handleDelete(optionsMsgId!, 'everyone')}>
-                   <Ionicons name="trash-outline" size={24} color="#EF4444" />
-                   <Typography variant="body" weight="semiBold" style={[styles.optionText, { color: '#EF4444' }]}>Delete for everyone</Typography>
+                   <Ionicons name="close-circle-outline" size={24} color="#EF4444" />
+                   <Typography variant="body" weight="semiBold" style={[styles.optionText, { color: '#EF4444' }]}>Unsend</Typography>
                  </TouchableOpacity>
                )}
 
@@ -363,65 +383,12 @@ export default function ChatScreen() {
       </Modal>
 
       {/* Fullscreen Media Carousel */}
-      <Modal visible={activeMediaIndex !== null} transparent animationType="fade" onRequestClose={() => setActiveMediaIndex(null)}>
-        <View style={styles.fullscreenModalBg}>
-          <FlatList
-            data={mediaMessages}
-            keyExtractor={m => m._id}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            initialScrollIndex={activeMediaIndex !== null ? activeMediaIndex : 0}
-            getItemLayout={(data, index) => ({ length: SCREEN_WIDTH, offset: SCREEN_WIDTH * index, index })}
-            renderItem={({ item }) => (
-              <View style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT, justifyContent: 'center', alignItems: 'center' }}>
-                {item.type === 'image' && item.mediaUrl && (
-                  <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center' }} maximumZoomScale={3} minimumZoomScale={1} centerContent showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-                    <Image source={{ uri: item.mediaUrl }} style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }} resizeMode="contain" />
-                  </ScrollView>
-                )}
-                {item.type === 'video' && item.mediaUrl && (
-                  <Video source={{ uri: item.mediaUrl }} style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }} resizeMode={ResizeMode.CONTAIN} useNativeControls shouldPlay={activeMediaIndex !== null && mediaMessages[activeMediaIndex]?._id === item._id} />
-                )}
-                {item.body ? (
-                  <View style={[styles.captionOverlay, { paddingBottom: insets.bottom + 20 }]}>
-                    <Typography variant="body" style={{ color: '#FFFFFF' }} numberOfLines={3}>{item.body}</Typography>
-                    <Typography variant="caption" style={{ color: 'rgba(255,255,255,0.6)', marginTop: 4 }}>
-                      {new Date(item._creationTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </Typography>
-                  </View>
-                ) : null}
-              </View>
-            )}
-          />
-
-          <View style={[styles.waModalHeader, { paddingTop: insets.top + 16 }]}>
-            <TouchableOpacity onPress={() => setActiveMediaIndex(null)} style={styles.waBackButton}>
-               <Ionicons name="arrow-back" size={28} color="#FFFFFF" />
-               <View style={{ marginLeft: 12 }}>
-                 <Typography variant="body" weight="semiBold" style={{ color: '#FFFFFF' }}>
-                    {mediaMessages[activeMediaIndex || 0]?.isMe ? 'You' : convo?.otherUser?.name || 'Media'}
-                 </Typography>
-                 <Typography variant="caption" style={{ color: 'rgba(255,255,255,0.6)' }}>
-                    {mediaMessages[activeMediaIndex || 0]?._creationTime 
-                      ? new Date(mediaMessages[activeMediaIndex || 0]._creationTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
-                      : ''}
-                 </Typography>
-               </View>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              onPress={() => {
-                const current = mediaMessages[activeMediaIndex || 0];
-                if (current?.mediaUrl) saveCurrentMediaToGallery(current.mediaUrl, current.type === 'video');
-              }} 
-              style={styles.waSaveButton} 
-              disabled={isSavingGallery}
-            >
-               {isSavingGallery ? <ActivityIndicator size="small" color={Colors[theme].primary} /> : <Ionicons name="download-outline" size={26} color={Colors[theme].primary} />}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      <FullscreenMediaPlayer
+        visible={activeMediaIndex !== null}
+        mediaList={mediaMessages as MediaItem[]}
+        initialIndex={activeMediaIndex !== null ? activeMediaIndex : 0}
+        onClose={() => setActiveMediaIndex(null)}
+      />
 
     </KeyboardAvoidingView>
   );

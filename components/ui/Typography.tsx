@@ -8,6 +8,8 @@ interface TypographyProps extends TextProps {
   color?: 'primary' | 'secondary' | 'muted' | 'error' | 'success' | 'white' | 'accent' | 'hype';
 }
 
+import { useFontSize } from '@/hooks/use-font-size';
+
 export function Typography({
   style,
   variant = 'body',
@@ -16,6 +18,7 @@ export function Typography({
   ...props
 }: TypographyProps) {
   const theme = useColorScheme() ?? 'light';
+  const { fontScale } = useFontSize();
 
   const getTextColor = () => {
     switch (color) {
@@ -30,10 +33,18 @@ export function Typography({
     }
   };
 
+  const baseStyle = styles[variant];
+  const scaledStyle = {
+    fontSize: baseStyle.fontSize * fontScale,
+    lineHeight: baseStyle.lineHeight ? baseStyle.lineHeight * fontScale : undefined,
+  };
+
   return (
     <Text
+      allowFontScaling={false}
       style={[
-        styles[variant],
+        baseStyle,
+        scaledStyle,
         { fontFamily: Fonts[weight] },
         { color: getTextColor() },
         style,

@@ -76,7 +76,7 @@ export default function PrivacySettingsScreen() {
         <Typography variant="small" color="secondary" style={styles.sectionTitle}>CONNECTIONS</Typography>
 
         <View style={[styles.settingBlock, { backgroundColor: Colors[theme].surface }]}>
-          <TouchableOpacity style={styles.settingRow}>
+          <TouchableOpacity style={styles.settingRow} onPress={() => router.push('/settings/blocked' as any)}>
              <Typography variant="body" weight="semiBold">Blocked Contacts</Typography>
              <Ionicons name="chevron-forward" size={20} color={Colors[theme].icon} />
           </TouchableOpacity>

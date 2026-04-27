@@ -1,9 +1,9 @@
 import {
   View, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity,
-  RefreshControl, Animated
+  RefreshControl, Animated, ScrollView
 } from 'react-native';
 import { useState, useRef } from 'react';
-import { Colors, Radius } from '@/constants/theme';
+import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Typography } from '@/components/ui/Typography';
 import { ChatListItem } from '@/components/chat/ChatListItem';
@@ -22,8 +22,10 @@ export default function HomeScreen() {
 
   const rawChats = useQuery(api.conversations.list);
   const me = useQuery(api.users.me);
+  const storiesStatus = useQuery(api.stories.getFriendsStoriesStatus) || {};
   const [refreshing, setRefreshing] = useState(false);
   const [selectedChat, setSelectedChat] = useState<any | null>(null);
+  const [activeFilter, setActiveFilter] = useState<'All' | 'Unread' | 'Personal' | 'Groups'>('All');
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const onRefresh = () => {
@@ -65,7 +67,16 @@ export default function HomeScreen() {
       isOnline: chat.isGroup ? false : (chat.otherUser?.isOnline || false),
       isGroup: chat.isGroup,
       isMuted: (me?.mutedConversations || []).includes(chat.id as any),
+      otherUserId: chat.isGroup ? undefined : chat.otherUser?._id,
     };
+  });
+
+  const displayChats = formattedChats.filter(chat => {
+    if (activeFilter === 'All') return true;
+    if (activeFilter === 'Unread') return chat.unreadCount > 0;
+    if (activeFilter === 'Personal') return !chat.isGroup;
+    if (activeFilter === 'Groups') return chat.isGroup;
+    return true;
   });
 
   const headerBg = scrollY.interpolate({
@@ -85,25 +96,37 @@ export default function HomeScreen() {
     <View style={[styles.container, { backgroundColor: Colors[theme].background }]}>
       {/* Sticky animated header */}
       <Animated.View style={[styles.header, { paddingTop: insets.top + 12, backgroundColor: headerBg }]}>
-        <View>
-          <Typography variant="caption" color="secondary" style={styles.greeting}>{greeting}</Typography>
-          <Typography variant="title" weight="semiBold" style={styles.title}>
-            {me?.name ? `Hey, ${me.name.split(' ')[0]} 👋` : 'Chats'}
-          </Typography>
+        <View style={styles.headerTop}>
+          <View>
+            <Typography variant="caption" color="secondary" style={styles.greeting}>{greeting}</Typography>
+            <Typography variant="heading" weight="semiBold" style={styles.title}>
+              {me?.name ? `Hey, ${me.name.split(' ')[0]} 👋` : 'Chats'}
+            </Typography>
+          </View>
         </View>
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={[styles.iconBtn, { backgroundColor: Colors[theme].surfaceElevated }]}
-            onPress={() => router.push('/group/create')}
-          >
-            <Ionicons name="people-outline" size={20} color={Colors[theme].primary} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.iconBtn, { backgroundColor: Colors[theme].surfaceElevated }]}
-            onPress={() => router.push('/search')}
-          >
-            <Ionicons name="search" size={20} color={Colors[theme].primary} />
-          </TouchableOpacity>
+
+        <View style={styles.filterContainer}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
+            {['All', 'Unread', 'Personal', 'Groups'].map((filter) => (
+              <TouchableOpacity
+                key={filter}
+                style={[
+                  styles.filterChip,
+                  { backgroundColor: activeFilter === filter ? Colors[theme].primary : Colors[theme].surfaceElevated }
+                ]}
+                onPress={() => setActiveFilter(filter as any)}
+                activeOpacity={0.7}
+              >
+                <Typography 
+                  variant="small" 
+                  weight="semiBold" 
+                  style={{ color: activeFilter === filter ? '#FFFFFF' : Colors[theme].textSecondary }}
+                >
+                  {filter}
+                </Typography>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
       </Animated.View>
 
@@ -113,15 +136,16 @@ export default function HomeScreen() {
         </View>
       ) : (
         <Animated.FlatList
-          data={formattedChats}
+          data={displayChats}
           keyExtractor={item => item.id}
           renderItem={({ item }) => (
             <ChatListItem
               item={item as any}
               onLongPress={(it) => setSelectedChat(it)}
+              storyStatus={item.otherUserId ? (storiesStatus as any)[item.otherUserId] : undefined}
             />
           )}
-          contentContainerStyle={[styles.list, { paddingTop: insets.top + 80 }]}
+          contentContainerStyle={[styles.list, { paddingTop: insets.top + 130 }]}
           showsVerticalScrollIndicator={false}
           onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
           scrollEventThrottle={16}
@@ -206,18 +230,36 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: {
     position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10,
+    paddingBottom: 12,
+  },
+  headerTop: {
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingBottom: 12,
+    paddingHorizontal: 20,
+    marginBottom: 8,
   },
   greeting: { marginBottom: 2, textTransform: 'uppercase', letterSpacing: 0.8, fontSize: 11 },
   title: { lineHeight: 30 },
   headerActions: { flexDirection: 'row', gap: 10 },
   iconBtn: {
-    width: 40, height: 40, borderRadius: 20,
-    justifyContent: 'center', alignItems: 'center',
+    width: 36, height: 36, borderRadius: 18,
+    justifyContent: 'center', alignItems: 'center', marginLeft: 12,
+  },
+  filterContainer: {
+    paddingVertical: 8,
+  },
+  filterScroll: {
+    paddingHorizontal: Spacing.lg,
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 0,
   },
   loadingBox: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyBox: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 100 },
   list: { paddingBottom: 100 },
   archivedRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

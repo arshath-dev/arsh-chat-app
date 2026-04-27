@@ -423,23 +423,36 @@ export const deleteForMe = mutation({
     const c = await ctx.db.get(args.conversationId);
     if (!c || !c.memberIds.includes(me._id)) return;
 
-    const remaining = c.memberIds.filter(id => id !== me._id);
-
-    if (remaining.length === 0) {
-      // Nobody left — purge messages and conversation
+    if (c.isGroup) {
+      // For groups, just remove the member. If empty, delete the group.
+      const remaining = c.memberIds.filter(id => id !== me._id);
+      if (remaining.length === 0) {
+        const msgs = await ctx.db
+          .query("messages")
+          .withIndex("by_conversationId", (q) => q.eq("conversationId", c._id))
+          .collect();
+        await Promise.all(msgs.map(m => ctx.db.delete(m._id)));
+        await ctx.db.delete(c._id);
+      } else {
+        await ctx.db.patch(c._id, { memberIds: remaining });
+        await ctx.db.insert("messages", {
+          conversationId: c._id,
+          senderId: me._id,
+          type: "system",
+          body: `${me.name || "A member"} left the group`,
+          isRead: false,
+        });
+        await ctx.db.patch(c._id, { updatedAt: Date.now() });
+      }
+    } else {
+      // For 1-on-1s, hard delete the conversation and all messages immediately from DB
       const msgs = await ctx.db
         .query("messages")
         .withIndex("by_conversationId", (q) => q.eq("conversationId", c._id))
         .collect();
       await Promise.all(msgs.map(m => ctx.db.delete(m._id)));
       await ctx.db.delete(c._id);
-    } else {
-      // Just pull caller out
-      const newAdmins = (c.adminIds || []).filter(id => id !== me._id);
-      await ctx.db.patch(c._id, { memberIds: remaining, adminIds: newAdmins });
-    }
-
-    // Remove from archived list if present
+    } // Remove from archived list if present
     const archived = (me.archivedConversations || []).filter(id => id !== args.conversationId);
     await ctx.db.patch(me._id, { archivedConversations: archived });
   },

@@ -1,4 +1,4 @@
-import { View, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Animated, Image } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Animated, Image, Modal, SafeAreaView } from 'react-native';
 import { CustomAlert as Alert } from '@/components/ui/CustomAlert';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors, Radius, Spacing } from '@/constants/theme';
@@ -12,16 +12,19 @@ import { api } from '../../convex/_generated/api';
 import { useEffect, useRef, useState } from 'react';
 import { SafeGradient as LinearGradient } from '@/components/ui/SafeGradient';
 import * as Haptics from 'expo-haptics';
+import { FullscreenMediaPlayer } from '@/components/ui/FullscreenMediaPlayer';
 
 export default function UserProfileScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useColorScheme() ?? 'light';
   
-  const user = useQuery(api.users.getUser, { userId: id as any });
+  const isValidId = id && id !== 'undefined';
+  const user = useQuery(api.users.getUser, isValidId ? { userId: id as any } : 'skip');
+  const stats = useQuery(api.users.getProfileStats, isValidId ? { userId: id as any } : 'skip');
   const me = useQuery(api.users.me);
-  const conversationId = useQuery(api.conversations.getByUserId, { userId: id as any });
-  const sharedMedia = useQuery(api.messages.getSharedMedia, { userId: id as any }) || [];
+  const conversationId = useQuery(api.conversations.getByUserId, isValidId ? { userId: id as any } : 'skip');
+  const sharedMedia = useQuery(api.messages.getSharedMedia, isValidId ? { userId: id as any } : 'skip') || [];
 
   const getOrCreate = useMutation(api.conversations.getOrCreate);
   const toggleFavorite = useMutation(api.users.toggleFavorite);
@@ -32,8 +35,8 @@ export default function UserProfileScreen() {
   const clearChat = useMutation(api.messages.clearChat);
 
   // Connection & Hype
-  const connectionStatus = useQuery(api.connections.getStatus, { targetId: id as any });
-  const hypeStatus = useQuery(api.hypes.getHypeStatus, { targetId: id as any });
+  const connectionStatus = useQuery(api.connections.getStatus, isValidId ? { targetId: id as any } : 'skip');
+  const hypeStatus = useQuery(api.hypes.getHypeStatus, isValidId ? { targetId: id as any } : 'skip');
   const sendRequest = useMutation(api.connections.sendRequest);
   const acceptRequest = useMutation(api.connections.acceptRequest);
   const removeConnection = useMutation(api.connections.removeConnection);
@@ -41,6 +44,7 @@ export default function UserProfileScreen() {
   const removeHype = useMutation(api.hypes.removeHype);
 
   const [loading, setLoading] = useState(false);
+  const [selectedMediaIndex, setSelectedMediaIndex] = useState<number | null>(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
   // States
@@ -68,8 +72,14 @@ export default function UserProfileScreen() {
   const handleSendRequest = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
-      await sendRequest({ toId: id as any });
-      Alert.alert('Request Sent! 🎉', 'Your friend request has been sent.');
+      const res = await sendRequest({ toId: id as any });
+      if (res === 'already_friends') {
+        Alert.alert('Already Friends', 'You are already friends with this user.');
+      } else if (res === 'request_sent') {
+        Alert.alert('Notice', 'A request was already sent to this user.');
+      } else {
+        Alert.alert('Request Sent! 🎉', 'Your friend request has been sent.');
+      }
     } catch (e: any) { Alert.alert('Error', e.message); }
   };
 
@@ -189,13 +199,38 @@ export default function UserProfileScreen() {
             </View>
           )}
 
+          {stats && (
+            <View style={styles.statsContainer}>
+              <TouchableOpacity 
+                style={[styles.statBox, { backgroundColor: Colors[theme].surfaceElevated }]}
+                onPress={() => router.push(`/stats/${id}?type=friends` as any)}
+                activeOpacity={0.7}
+              >
+                <Typography variant="heading" weight="semiBold" color="primary">{stats.friendsCount}</Typography>
+                <Typography variant="caption" color="secondary">Friends</Typography>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[styles.statBox, { backgroundColor: Colors[theme].surfaceElevated }]}
+                onPress={() => router.push(`/stats/${id}?type=hypes` as any)}
+                activeOpacity={0.7}
+              >
+                <Typography variant="heading" weight="semiBold" color="primary">{stats.hypesCount}</Typography>
+                <Typography variant="caption" color="secondary">Hypes 🔥</Typography>
+              </TouchableOpacity>
+            </View>
+          )}
+
           <Typography variant="body" color="secondary" style={styles.activity}>
             {user.isOnline ? "Online now" : "Offline"}
           </Typography>
 
           {/* ─── Connection CTA ─────────────────────────────────────────────── */}
           <View style={styles.ctaRow}>
-            {connectionStatus === 'friends' ? (
+            {connectionStatus === undefined ? (
+              <View style={[styles.ctaBtn, { backgroundColor: Colors[theme].surfaceElevated, flex: 1, justifyContent: 'center' }]}>
+                <ActivityIndicator size="small" color={Colors[theme].text} />
+              </View>
+            ) : connectionStatus === 'friends' ? (
               <>
                 <TouchableOpacity
                   style={[styles.ctaBtn, { backgroundColor: Colors[theme].primary, flex: 2 }]}
@@ -281,7 +316,7 @@ export default function UserProfileScreen() {
               <Typography variant="small" weight="semiBold" color="secondary" style={styles.infoLabel}>SHARED MEDIA</Typography>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
                 {sharedMedia.map((media, idx) => (
-                  <TouchableOpacity key={idx} style={styles.mediaItem}>
+                  <TouchableOpacity key={idx} style={styles.mediaItem} onPress={() => setSelectedMediaIndex(idx)}>
                      <Image source={{ uri: media.mediaUrl as string }} style={styles.mediaImage} />
                      {media.type === 'video' && (
                        <View style={styles.videoIconOverlay}>
@@ -334,6 +369,13 @@ export default function UserProfileScreen() {
           />
         </Animated.View>
       </ScrollView>
+
+      <FullscreenMediaPlayer
+        visible={selectedMediaIndex !== null}
+        mediaList={sharedMedia as any}
+        initialIndex={selectedMediaIndex !== null ? selectedMediaIndex : 0}
+        onClose={() => setSelectedMediaIndex(null)}
+      />
     </View>
   );
 }
@@ -465,5 +507,35 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
     padding: 4,
     borderRadius: 12,
+  },
+  mediaModalContainer: {
+    flex: 1,
+    backgroundColor: '#000',
+    justifyContent: 'center',
+  },
+  mediaModalClose: {
+    alignSelf: 'flex-end',
+    padding: 16,
+    zIndex: 10,
+  },
+  mediaModalImage: {
+    width: '100%',
+    height: '80%',
+    marginTop: 20,
+  },
+  statsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 24,
+    gap: 16,
+  },
+  statBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 16,
+    minWidth: 110,
   },
 });

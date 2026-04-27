@@ -41,7 +41,7 @@ export default function HelpSettingsScreen() {
              <Ionicons name="chevron-forward" size={20} color={Colors[theme].icon} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.settingRow}>
+          <TouchableOpacity style={styles.settingRow} onPress={() => Linking.openURL('https://arsh.com/terms')}>
              <View style={{flexDirection: 'row', alignItems: 'center'}}>
                  <Ionicons name="document-text" size={20} color={Colors[theme].primary} style={{marginRight: 10}} />
                  <Typography variant="body" weight="semiBold">Terms and Policies</Typography>

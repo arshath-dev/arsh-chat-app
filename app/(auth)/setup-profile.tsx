@@ -61,14 +61,7 @@ export default function SetupProfileScreen() {
     }
   }, [user]);
 
-  // Auto-set default avatar from name
-  useEffect(() => {
-    if (name && !avatarUrl) {
-      setAvatarUrl(
-        `https://api.dicebear.com/8.x/avataaars/png?seed=${encodeURIComponent(name)}&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc`
-      );
-    }
-  }, [name]);
+  // Removed Dicebear fallback to force custom avatar selection
 
   // Debounced handle check
   const handleCheck = useQuery(
@@ -160,7 +153,7 @@ export default function SetupProfileScreen() {
   if (step === 'identity') {
     return (
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[styles.container, { backgroundColor: Colors[theme].background }]}
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -214,7 +207,7 @@ export default function SetupProfileScreen() {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.container, { backgroundColor: Colors[theme].background }]}
     >
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
