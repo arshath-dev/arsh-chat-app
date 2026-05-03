@@ -45,16 +45,26 @@ export default function CreateStoryScreen() {
         ? ImagePicker.MediaTypeOptions.Images
         : ImagePicker.MediaTypeOptions.Videos,
       quality: 0.85,
-      allowsEditing: true,
-      aspect: [9, 16],
+      allowsEditing: false,
+      videoExportPreset: ImagePicker.VideoExportPreset.H264_1920x1080,
     });
     if (!result.canceled) {
       const asset = result.assets[0];
+      const fileName = asset.fileName || asset.uri;
+      const ext = fileName.split('.').pop()?.toLowerCase() || '';
+      const mimeType = asset.mimeType || '';
+
+      const isMp4 = mimeType === 'video/mp4' || ext === 'mp4';
+
+      if (type === 'video' && !isMp4) {
+        Alert.alert('Unsupported Format', 'Only MP4 format video status is supported.');
+        return;
+      }
+
       setMediaUri(asset.uri);
       // Determine mime type
-      const ext = asset.uri.split('.').pop()?.toLowerCase() || '';
       const mime = type === 'video'
-        ? (ext === 'mov' ? 'video/quicktime' : 'video/mp4')
+        ? 'video/mp4'
         : (ext === 'png' ? 'image/png' : ext === 'gif' ? 'image/gif' : 'image/jpeg');
       setMediaMime(mime);
       setMode(type);
@@ -166,8 +176,8 @@ export default function CreateStoryScreen() {
             />
           </View>
         ) : mediaUri ? (
-          <View style={styles.mediaCanvas}>
-            <Image source={{ uri: mediaUri }} style={styles.mediaPreview} resizeMode="cover" />
+          <View style={[styles.mediaCanvas, { backgroundColor: '#000' }]}>
+            <Image source={{ uri: mediaUri }} style={styles.mediaPreview} resizeMode="contain" />
             <TouchableOpacity
               style={styles.changeMediaBtn}
               onPress={() => pickMedia(mode as 'image' | 'video')}

@@ -1,6 +1,6 @@
 import {
   View, StyleSheet, TouchableOpacity, Dimensions,
-  Image, Animated, Text,
+  Image, Animated, Text, ActivityIndicator,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Colors } from '@/constants/theme';
@@ -16,29 +16,68 @@ import { CustomAlert as Alert } from '@/components/ui/CustomAlert';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 // ─── StoryVideo — isolated component so useVideoPlayer is called unconditionally
-function StoryVideo({ uri, onEnd }: { uri: string; onEnd: () => void }) {
+function StoryVideo({ uri, onEnd, progressAnim }: { uri: string; onEnd: () => void; progressAnim: Animated.Value }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
     p.play();
   });
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const sub = player.addListener('playingChange', (event) => {
-      // When playing stops and the video is at or near the end, advance
+    progressAnim.setValue(0);
+
+    const interval = setInterval(() => {
+      if (player.duration > 0) {
+        progressAnim.setValue(player.currentTime / player.duration);
+      }
+      
+      // Update loading state
+      if (player.status === 'readyToPlay') {
+        setIsLoading(false);
+      } else if (player.status === 'loading') {
+        setIsLoading(true);
+      }
+
+      // Safety catch: end if stuck at the very end
+      if (player.duration > 0 && player.currentTime >= player.duration - 0.1) {
+        onEnd();
+      }
+    }, 50);
+
+    const sub = player.addListener('statusChange', (event: any) => {
+      if (event.status === 'error') {
+        console.warn('StoryVideo error details:', event.error || 'Unknown format or unplayable media');
+        onEnd(); // skip broken video
+      }
+    });
+
+    const playingSub = player.addListener('playingChange', (event) => {
       if (!event.isPlaying && player.duration > 0 && player.currentTime >= player.duration - 0.5) {
         onEnd();
       }
     });
-    return () => sub.remove();
-  }, [player]);
+    
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+      playingSub.remove();
+    };
+  }, [player, progressAnim, onEnd]);
 
   return (
-    <VideoView
-      player={player}
-      style={styles.storyBg}
-      contentFit="cover"
-      nativeControls={false}
-    />
+    <View style={styles.storyBg}>
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFillObject}
+        contentFit="contain"
+        nativeControls={false}
+      />
+      {isLoading && (
+        <View style={[StyleSheet.absoluteFillObject, { justifyContent: 'center', alignItems: 'center' }]}>
+          <ActivityIndicator size="large" color="#FFF" />
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -124,7 +163,14 @@ export default function StoryViewScreen() {
 
   useEffect(() => {
     if (!currentStory) return;
-    startProgress();
+    
+    if (currentStory.type !== 'video') {
+      startProgress();
+    } else {
+      progressAnim.setValue(0);
+      if (progressTimer.current) progressTimer.current.stop();
+    }
+    
     // Mark as seen
     markSeen({ storyId: currentStory._id }).catch(() => {});
     return () => {
@@ -173,12 +219,12 @@ export default function StoryViewScreen() {
           <Text style={styles.storyText}>{currentStory.body}</Text>
         </View>
       ) : currentStory.type === 'video' ? (
-        <StoryVideo key={currentStory._id} uri={currentStory.mediaUrl} onEnd={advance} />
+        <StoryVideo key={currentStory._id} uri={currentStory.mediaUrl} onEnd={advance} progressAnim={progressAnim} />
       ) : (
         <Image
           source={{ uri: currentStory.mediaUrl }}
           style={styles.storyBg}
-          resizeMode="cover"
+          resizeMode="contain"
         />
       )}
 

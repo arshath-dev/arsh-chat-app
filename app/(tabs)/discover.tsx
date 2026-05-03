@@ -220,53 +220,102 @@ export default function DiscoverScreen() {
               </Typography>
             </View>
           ) : receivedHypes.map((h: any) => (
-            <View key={h._id} style={[styles.hypeCard, { backgroundColor: Colors[theme].surface }]}>
-              {/* Fire glow border for mutual hype */}
-              {h.iHypedBack && (
-                <View style={[styles.mutualBanner, { backgroundColor: HYPE_COLOR + '18' }]}>
-                  <Typography variant="small" style={{ color: HYPE_COLOR }} weight="semiBold">
-                    🔥 Mutual hype! You can now chat ⚡
-                  </Typography>
-                </View>
-              )}
-              <TouchableOpacity style={styles.cardUser} onPress={() => router.push(`/user/${h.sender?._id}` as any)}>
-                <View style={styles.hypeAvatarWrap}>
-                  <Avatar uri={h.sender?.avatarUrl} name={h.sender?.name || 'User'} size={54} isOnline={h.sender?.isOnline} />
-                  <View style={[styles.hypeFire, { backgroundColor: HYPE_COLOR }]}>
-                    <Typography style={{ fontSize: 12 }}>🔥</Typography>
-                  </View>
-                </View>
-                <View style={styles.cardInfo}>
-                  <Typography variant="body" weight="semiBold">{h.sender?.name || h.sender?.handle || 'Unknown'}</Typography>
-                  {h.sender?.handle && <Typography variant="small" color="secondary">@{h.sender.handle}</Typography>}
-                  <Typography variant="small" color="secondary" numberOfLines={1}>{h.sender?.about || 'Available'}</Typography>
-                </View>
-              </TouchableOpacity>
-              <View style={styles.cardActions}>
-                {!h.iHypedBack && (
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: HYPE_COLOR }]}
-                    onPress={async () => { try { await sendHype({ toId: h.fromId as any }); } catch(e: any) { Alert.alert('Error', e.message); } }}
-                  >
-                    <Typography style={{ fontSize: 14 }}>🔥</Typography>
-                    <Typography variant="small" weight="semiBold" style={{ color: '#FFF' }}>Hype Back</Typography>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  style={[styles.actionBtn, { backgroundColor: Colors[theme].primary }]}
-                  onPress={async () => {
-                    try { await sendRequest({ toId: h.fromId as any }); Alert.alert('Sent!', 'Friend request sent 🎉'); }
-                    catch(e: any) { Alert.alert('Error', e.message); }
-                  }}
-                >
-                  <Ionicons name="person-add" size={14} color="#FFF" />
-                  <Typography variant="small" weight="semiBold" style={{ color: '#FFF' }}>Add Friend</Typography>
-                </TouchableOpacity>
-              </View>
-            </View>
+            <HypeCard 
+              key={h._id} 
+              h={h} 
+              theme={theme} 
+              router={router} 
+              sendHype={sendHype} 
+              sendRequest={sendRequest} 
+              acceptRequest={acceptRequest} 
+            />
           ))}
         </ScrollView>
       )}
+    </View>
+  );
+}
+
+function HypeCard({ h, theme, router, sendHype, sendRequest, acceptRequest }: any) {
+  const connectionStatus = useQuery(api.connections.getStatus, { targetId: h.fromId });
+  const isFriends = connectionStatus === 'friends';
+  const isPendingSent = connectionStatus === 'pending_sent';
+  const isPendingReceived = connectionStatus === 'pending_received';
+
+  return (
+    <View style={[styles.hypeCard, { backgroundColor: Colors[theme].surface }]}>
+      {/* Fire glow border for mutual hype */}
+      {h.iHypedBack && (
+        <View style={[styles.mutualBanner, { backgroundColor: HYPE_COLOR + '18' }]}>
+          <Typography variant="small" style={{ color: HYPE_COLOR }} weight="semiBold">
+            🔥 Mutual hype! You can now chat ⚡
+          </Typography>
+        </View>
+      )}
+      <TouchableOpacity style={styles.cardUser} onPress={() => router.push(`/user/${h.sender?._id}` as any)}>
+        <View style={styles.hypeAvatarWrap}>
+          <Avatar uri={h.sender?.avatarUrl} name={h.sender?.name || 'User'} size={54} isOnline={h.sender?.isOnline} />
+          <View style={[styles.hypeFire, { backgroundColor: HYPE_COLOR }]}>
+            <Typography style={{ fontSize: 12 }}>🔥</Typography>
+          </View>
+        </View>
+        <View style={styles.cardInfo}>
+          <Typography variant="body" weight="semiBold">{h.sender?.name || h.sender?.handle || 'Unknown'}</Typography>
+          {h.sender?.handle && <Typography variant="small" color="secondary">@{h.sender.handle}</Typography>}
+          <Typography variant="small" color="secondary" numberOfLines={1}>{h.sender?.about || 'Available'}</Typography>
+        </View>
+      </TouchableOpacity>
+      <View style={styles.cardActions}>
+        {!h.iHypedBack && (
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: HYPE_COLOR }]}
+            onPress={async () => { try { await sendHype({ toId: h.fromId as any }); } catch(e: any) { Alert.alert('Error', e.message); } }}
+          >
+            <Typography style={{ fontSize: 14 }}>🔥</Typography>
+            <Typography variant="small" weight="semiBold" style={{ color: '#FFF' }}>Hype Back</Typography>
+          </TouchableOpacity>
+        )}
+        
+        {isFriends ? (
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: Colors[theme].surfaceElevated }]}
+            onPress={() => router.push(`/user/${h.sender?._id}` as any)}
+          >
+            <Ionicons name="chatbubble" size={14} color={Colors[theme].primary} />
+            <Typography variant="small" weight="semiBold" style={{ color: Colors[theme].primary }}>Message</Typography>
+          </TouchableOpacity>
+        ) : isPendingReceived ? (
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: Colors[theme].primary }]}
+            onPress={async () => {
+              try { await acceptRequest({ fromId: h.fromId as any }); Alert.alert('Accepted!', 'You are now friends 🎉'); }
+              catch(e: any) { Alert.alert('Error', e.message); }
+            }}
+          >
+            <Ionicons name="checkmark" size={14} color="#FFF" />
+            <Typography variant="small" weight="semiBold" style={{ color: '#FFF' }}>Accept</Typography>
+          </TouchableOpacity>
+        ) : isPendingSent ? (
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: Colors[theme].surfaceElevated }]}
+            disabled
+          >
+            <Ionicons name="time" size={14} color={Colors[theme].textSecondary} />
+            <Typography variant="small" weight="semiBold" style={{ color: Colors[theme].textSecondary }}>Requested</Typography>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[styles.actionBtn, { backgroundColor: Colors[theme].primary }]}
+            onPress={async () => {
+              try { await sendRequest({ toId: h.fromId as any }); Alert.alert('Sent!', 'Friend request sent 🎉'); }
+              catch(e: any) { Alert.alert('Error', e.message); }
+            }}
+          >
+            <Ionicons name="person-add" size={14} color="#FFF" />
+            <Typography variant="small" weight="semiBold" style={{ color: '#FFF' }}>Add Friend</Typography>
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
   );
 }

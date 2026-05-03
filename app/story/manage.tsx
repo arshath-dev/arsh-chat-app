@@ -13,6 +13,15 @@ import { api } from '../../convex/_generated/api';
 import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CustomAlert as Alert } from '@/components/ui/CustomAlert';
+import { useVideoPlayer, VideoView } from 'expo-video';
+
+function VideoThumbnail({ uri, style }: { uri: string; style: any }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.muted = true;
+    p.pause();
+  });
+  return <VideoView player={player} style={style} contentFit="cover" nativeControls={false} />;
+}
 
 function timeAgo(ms: number) {
   const diff = Date.now() - ms;
@@ -171,40 +180,48 @@ export default function StoryManagerScreen() {
           contentContainerStyle={{ padding: 16, gap: 16 }}
           renderItem={({ item: story }: any) => (
             <View style={[styles.storyCard, { backgroundColor: Colors[theme].surfaceElevated }]}>
-              {/* Thumbnail */}
+              {/* Thumbnail and Info */}
               <View style={styles.thumbRow}>
-                {story.type === 'text' ? (
-                  <View style={[styles.textThumb, { backgroundColor: story.backgroundColor || Colors[theme].primary }]}>
-                    <Typography variant="small" style={{ color: '#FFF', fontWeight: '700' }} numberOfLines={2}>
-                      {story.body}
-                    </Typography>
-                  </View>
-                ) : (
-                  <Image source={{ uri: story.mediaUrl }} style={styles.mediaThumb} resizeMode="cover" />
-                )}
+                <TouchableOpacity 
+                  style={{ flexDirection: 'row', flex: 1, alignItems: 'center' }} 
+                  onPress={() => router.push('/story/view?authorIndex=0&isMine=true' as any)}
+                  activeOpacity={0.7}
+                >
+                  {story.type === 'text' ? (
+                    <View style={[styles.textThumb, { backgroundColor: story.backgroundColor || Colors[theme].primary }]}>
+                      <Typography variant="small" style={{ color: '#FFF', fontWeight: '700' }} numberOfLines={2}>
+                        {story.body}
+                      </Typography>
+                    </View>
+                  ) : story.type === 'video' ? (
+                    <VideoThumbnail uri={story.mediaUrl} style={styles.mediaThumb} />
+                  ) : (
+                    <Image source={{ uri: story.mediaUrl }} style={styles.mediaThumb} resizeMode="cover" />
+                  )}
 
-                {/* Info beside thumb */}
-                <View style={styles.thumbInfo}>
-                  <View style={[styles.typeBadge, { backgroundColor: Colors[theme].primary + '22' }]}>
-                    <Ionicons
-                      name={story.type === 'text' ? 'text' : story.type === 'image' ? 'image-outline' : 'videocam-outline'}
-                      size={14}
-                      color={Colors[theme].primary}
-                    />
-                    <Typography variant="caption" style={{ color: Colors[theme].primary, marginLeft: 4, textTransform: 'capitalize' }}>
-                      {story.type}
+                  {/* Info beside thumb */}
+                  <View style={styles.thumbInfo}>
+                    <View style={[styles.typeBadge, { backgroundColor: Colors[theme].primary + '22' }]}>
+                      <Ionicons
+                        name={story.type === 'text' ? 'text' : story.type === 'image' ? 'image-outline' : 'videocam-outline'}
+                        size={14}
+                        color={Colors[theme].primary}
+                      />
+                      <Typography variant="caption" style={{ color: Colors[theme].primary, marginLeft: 4, textTransform: 'capitalize' }}>
+                        {story.type}
+                      </Typography>
+                    </View>
+                    <Typography variant="caption" color="secondary" style={{ marginTop: 6 }}>
+                      {timeAgo(story._creationTime)}
                     </Typography>
+                    <View style={[styles.expiryBadge, { backgroundColor: Colors[theme].background }]}>
+                      <Ionicons name="time-outline" size={12} color={Colors[theme].textSecondary} />
+                      <Typography variant="caption" color="secondary" style={{ marginLeft: 4 }}>
+                        {timeLeft(story.expiresAt)}
+                      </Typography>
+                    </View>
                   </View>
-                  <Typography variant="caption" color="secondary" style={{ marginTop: 6 }}>
-                    {timeAgo(story._creationTime)}
-                  </Typography>
-                  <View style={[styles.expiryBadge, { backgroundColor: Colors[theme].background }]}>
-                    <Ionicons name="time-outline" size={12} color={Colors[theme].textSecondary} />
-                    <Typography variant="caption" color="secondary" style={{ marginLeft: 4 }}>
-                      {timeLeft(story.expiresAt)}
-                    </Typography>
-                  </View>
-                </View>
+                </TouchableOpacity>
 
                 {/* Delete */}
                 <TouchableOpacity

@@ -92,6 +92,31 @@ export default function HomeScreen() {
     return 'Good evening 🌙';
   })();
 
+  const emptyContent = (() => {
+    switch (activeFilter) {
+      case 'Unread':
+        return {
+          emoji: '✨', title: 'All caught up!', subtitle: "You have no unread messages right now.",
+          btnLabel: 'View all chats', icon: 'list', action: () => setActiveFilter('All')
+        };
+      case 'Personal':
+        return {
+          emoji: '👤', title: 'No personal chats', subtitle: "Start a conversation with a friend.",
+          btnLabel: 'Find friends', icon: 'search', action: () => router.push('/(tabs)/discover' as any)
+        };
+      case 'Groups':
+        return {
+          emoji: '👥', title: 'No groups yet', subtitle: "Create a group to chat with multiple friends.",
+          btnLabel: 'Create a group', icon: 'people', action: () => router.push('/group/create' as any)
+        };
+      default:
+        return {
+          emoji: '💬', title: 'No conversations yet', subtitle: "Head to Discover to find friends and start chatting! 🔥",
+          btnLabel: 'Go to Discover', icon: 'compass', action: () => router.push('/(tabs)/discover' as any)
+        };
+    }
+  })();
+
   return (
     <View style={[styles.container, { backgroundColor: Colors[theme].background }]}>
       {/* Sticky animated header */}
@@ -180,21 +205,21 @@ export default function HomeScreen() {
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <View style={[styles.emptyIconWrap, { backgroundColor: Colors[theme].surfaceElevated }]}>
-                <Typography style={styles.emptyEmoji}>💬</Typography>
+                <Typography style={styles.emptyEmoji}>{emptyContent.emoji}</Typography>
               </View>
               <Typography variant="heading" weight="semiBold" style={styles.emptyTitle}>
-                No conversations yet
+                {emptyContent.title}
               </Typography>
               <Typography variant="body" color="secondary" style={styles.emptySubtitle}>
-                Head to Discover to find friends and start chatting! 🔥
+                {emptyContent.subtitle}
               </Typography>
               <TouchableOpacity
                 style={[styles.emptyBtn, { backgroundColor: Colors[theme].primary }]}
-                onPress={() => router.push('/(tabs)/discover')}
+                onPress={emptyContent.action}
               >
-                <Ionicons name="compass" size={16} color="#FFF" />
+                <Ionicons name={emptyContent.icon as any} size={16} color="#FFF" />
                 <Typography variant="small" weight="semiBold" style={{ color: '#FFF', marginLeft: 6 }}>
-                  Go to Discover
+                  {emptyContent.btnLabel}
                 </Typography>
               </TouchableOpacity>
             </View>

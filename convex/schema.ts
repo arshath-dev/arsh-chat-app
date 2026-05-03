@@ -82,6 +82,7 @@ export default defineSchema({
     authorId: v.id("users"),
     type: v.union(v.literal("text"), v.literal("image"), v.literal("video")),
     mediaUrl: v.optional(v.string()),
+    storageId: v.optional(v.id("_storage")),
     body: v.optional(v.string()),
     backgroundColor: v.optional(v.string()),
     expiresAt: v.number(),

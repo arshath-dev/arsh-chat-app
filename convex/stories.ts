@@ -66,6 +66,7 @@ export const create = mutation({
       authorId: me._id,
       type: args.type,
       mediaUrl,
+      storageId: args.storageId,
       body: args.body,
       backgroundColor: args.backgroundColor,
       expiresAt: Date.now() + STORY_DURATION_MS,
@@ -85,6 +86,9 @@ export const deleteStory = mutation({
     if (!story || story.authorId !== me._id) throw new Error("Not your story");
 
     await ctx.db.delete(args.storyId);
+    if (story.storageId) {
+      await ctx.storage.delete(story.storageId);
+    }
 
     // Also delete all likes for this story
     const likes = await ctx.db
@@ -256,6 +260,9 @@ export const purgeExpired = internalMutation({
         await ctx.db.delete(like._id);
       }
       await ctx.db.delete(story._id);
+      if (story.storageId) {
+        await ctx.storage.delete(story.storageId);
+      }
     }
   },
 });
