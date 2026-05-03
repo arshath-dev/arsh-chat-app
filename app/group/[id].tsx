@@ -142,7 +142,7 @@ export default function GroupInfoScreen() {
 
   const handleSendRequest = async (targetId: string, targetName: string) => {
     try {
-      await sendFriendRequest({ targetId: targetId as any });
+      await sendFriendRequest({ toId: targetId as any });
       Alert.alert('Friend Request Sent', `A friend request has been sent to ${targetName}. Once they accept, you can add them to this group.`);
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not send friend request.');
