@@ -1,0 +1,27 @@
+flavorizr:
+  app:
+    android:
+      flavorDimensions: "flavor-type"
+    ios:
+  flavors:
+    dev:
+      app:
+        name: "Arsh Dev"
+      android:
+        applicationId: "dev.arshath.chatapp.dev"
+      ios:
+        bundleId: "dev.arshath.chatapp.dev"
+    staging:
+      app:
+        name: "Arsh Staging"
+      android:
+        applicationId: "dev.arshath.chatapp.staging"
+      ios:
+        bundleId: "dev.arshath.chatapp.staging"
+    prod:
+      app:
+        name: "Arsh"
+      android:
+        applicationId: "dev.arshath.chatapp"
+      ios:
+        bundleId: "dev.arshath.chatapp"
