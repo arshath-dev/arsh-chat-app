@@ -4,10 +4,48 @@ import 'package:timeago/timeago.dart' as timeago;
 import '../../../../core/providers/current_user_provider.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/user_avatar.dart';
+import '../../../groups/presentation/create_group_screen.dart';
 import '../providers/chat_providers.dart';
 
 class ChatsScreen extends ConsumerWidget {
   const ChatsScreen({super.key});
+
+  Future<void> _newChat(BuildContext context, WidgetRef ref) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.person_outline),
+            title: const Text('New chat'),
+            subtitle: const Text('Message one of your connections'),
+            onTap: () => Navigator.pop(ctx, 'chat'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.group_add_outlined),
+            title: const Text('New group'),
+            onTap: () => Navigator.pop(ctx, 'group'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.link),
+            title: const Text('Join a group'),
+            subtitle: const Text('With an invite link'),
+            onTap: () => Navigator.pop(ctx, 'join'),
+          ),
+        ]),
+      ),
+    );
+    if (!context.mounted) return;
+    switch (choice) {
+      case 'chat':
+        const ConnectionsRoute().go(context);
+      case 'group':
+        const CreateGroupRoute().go(context);
+      case 'join':
+        await showJoinGroupDialog(context, ref);
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,7 +73,7 @@ class ChatsScreen extends ConsumerWidget {
       ),
       floatingActionButton: FloatingActionButton(
         tooltip: 'New chat',
-        onPressed: () => const ConnectionsRoute().go(context),
+        onPressed: () => _newChat(context, ref),
         child: const Icon(Icons.edit_outlined),
       ),
       body: chatsAsync.when(
@@ -70,7 +108,13 @@ class ChatsScreen extends ConsumerWidget {
                 final name = chat.displayName ?? 'Unknown';
                 final unread = chat.unreadCount > 0;
                 return ListTile(
-                  leading: UserAvatar(avatarPath: chat.avatarPath, name: name, radius: 24),
+                  leading: chat.conversationType == 'group' && chat.avatarPath == null
+                      ? CircleAvatar(
+                          radius: 24,
+                          backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+                          child: Icon(Icons.group, color: Theme.of(context).colorScheme.onSecondaryContainer),
+                        )
+                      : UserAvatar(avatarPath: chat.avatarPath, name: name, radius: 24),
                   title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(
                     chat.lastMessagePreview ?? 'No messages yet',

@@ -188,8 +188,18 @@ RouteBase get $appShellRoute => StatefulShellRouteData.$route(
           factory: $ChatsRoute._fromState,
           routes: [
             GoRouteData.$route(
+              path: 'new-group',
+              factory: $CreateGroupRoute._fromState,
+            ),
+            GoRouteData.$route(
               path: ':chatId',
               factory: $ChatDetailRoute._fromState,
+              routes: [
+                GoRouteData.$route(
+                  path: 'info',
+                  factory: $GroupInfoRoute._fromState,
+                ),
+              ],
             ),
           ],
         ),
@@ -197,16 +207,7 @@ RouteBase get $appShellRoute => StatefulShellRouteData.$route(
     ),
     StatefulShellBranchData.$branch(
       routes: [
-        GoRouteData.$route(
-          path: '/stories',
-          factory: $StoriesRoute._fromState,
-          routes: [
-            GoRouteData.$route(
-              path: ':storyId',
-              factory: $StoryDetailRoute._fromState,
-            ),
-          ],
-        ),
+        GoRouteData.$route(path: '/stories', factory: $StoriesRoute._fromState),
       ],
     ),
     StatefulShellBranchData.$branch(
@@ -250,6 +251,27 @@ mixin $ChatsRoute on GoRouteData {
   void replace(BuildContext context) => context.replace(location);
 }
 
+mixin $CreateGroupRoute on GoRouteData {
+  static CreateGroupRoute _fromState(GoRouterState state) =>
+      const CreateGroupRoute();
+
+  @override
+  String get location => GoRouteData.$location('/chats/new-group');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
 mixin $ChatDetailRoute on GoRouteData {
   static ChatDetailRoute _fromState(GoRouterState state) =>
       ChatDetailRoute(chatId: state.pathParameters['chatId']!);
@@ -274,11 +296,15 @@ mixin $ChatDetailRoute on GoRouteData {
   void replace(BuildContext context) => context.replace(location);
 }
 
-mixin $StoriesRoute on GoRouteData {
-  static StoriesRoute _fromState(GoRouterState state) => const StoriesRoute();
+mixin $GroupInfoRoute on GoRouteData {
+  static GroupInfoRoute _fromState(GoRouterState state) =>
+      GroupInfoRoute(chatId: state.pathParameters['chatId']!);
+
+  GroupInfoRoute get _self => this as GroupInfoRoute;
 
   @override
-  String get location => GoRouteData.$location('/stories');
+  String get location =>
+      GoRouteData.$location('/chats/${Uri.encodeComponent(_self.chatId)}/info');
 
   @override
   void go(BuildContext context) => context.go(location);
@@ -294,15 +320,11 @@ mixin $StoriesRoute on GoRouteData {
   void replace(BuildContext context) => context.replace(location);
 }
 
-mixin $StoryDetailRoute on GoRouteData {
-  static StoryDetailRoute _fromState(GoRouterState state) =>
-      StoryDetailRoute(storyId: state.pathParameters['storyId']!);
-
-  StoryDetailRoute get _self => this as StoryDetailRoute;
+mixin $StoriesRoute on GoRouteData {
+  static StoriesRoute _fromState(GoRouterState state) => const StoriesRoute();
 
   @override
-  String get location =>
-      GoRouteData.$location('/stories/${Uri.encodeComponent(_self.storyId)}');
+  String get location => GoRouteData.$location('/stories');
 
   @override
   void go(BuildContext context) => context.go(location);

@@ -6,6 +6,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../core/providers/current_user_provider.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/user_avatar.dart';
+import '../../../groups/data/groups_repository.dart';
+import '../../../groups/presentation/create_group_screen.dart';
 import '../providers/connections_providers.dart';
 
 const _qrPrefix = 'arsh://profile/';
@@ -109,8 +111,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       MaterialPageRoute(builder: (_) => const _QrScannerPage()),
     );
     if (value == null || !mounted) return;
+    if (value.startsWith(groupInvitePrefix)) {
+      await showJoinGroupDialog(context, ref, initialLink: value);
+      return;
+    }
     if (!value.startsWith(_qrPrefix)) {
-      _snack('That is not an Arsh profile code.');
+      _snack('That is not an Arsh profile or group code.');
       return;
     }
     final token = Uri.parse(value).pathSegments.isEmpty ? '' : Uri.parse(value).pathSegments.last;

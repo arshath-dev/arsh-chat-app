@@ -10,6 +10,8 @@ import '../../shared/widgets/app_shell.dart';
 import '../../features/shared_screens.dart';
 import '../../features/profile/presentation/screens/profile_screen.dart';
 import '../../features/settings/settings_screen.dart';
+import '../../features/groups/presentation/create_group_screen.dart';
+import '../../features/groups/presentation/group_info_screen.dart';
 
 part 'app_routes.g.dart';
 
@@ -68,19 +70,21 @@ class StartupErrorRoute extends GoRouteData with $StartupErrorRoute {
         TypedGoRoute<ChatsRoute>(
           path: '/chats',
           routes: [
-            TypedGoRoute<ChatDetailRoute>(path: ':chatId'),
+            // Before ':chatId' so 'new-group' is not read as a chat id.
+            TypedGoRoute<CreateGroupRoute>(path: 'new-group'),
+            TypedGoRoute<ChatDetailRoute>(
+              path: ':chatId',
+              routes: [
+                TypedGoRoute<GroupInfoRoute>(path: 'info'),
+              ],
+            ),
           ],
         ),
       ],
     ),
     TypedStatefulShellBranch<StoriesBranch>(
       routes: <TypedRoute<RouteData>>[
-        TypedGoRoute<StoriesRoute>(
-          path: '/stories',
-          routes: [
-            TypedGoRoute<StoryDetailRoute>(path: ':storyId'),
-          ],
-        ),
+        TypedGoRoute<StoriesRoute>(path: '/stories'),
       ],
     ),
     TypedStatefulShellBranch<ConnectionsBranch>(
@@ -123,6 +127,17 @@ class ChatDetailRoute extends GoRouteData with $ChatDetailRoute {
   @override
   Widget build(BuildContext context, GoRouterState state) => ChatDetailScreen(chatId: chatId);
 }
+class CreateGroupRoute extends GoRouteData with $CreateGroupRoute {
+  const CreateGroupRoute();
+  @override
+  Widget build(BuildContext context, GoRouterState state) => const CreateGroupScreen();
+}
+class GroupInfoRoute extends GoRouteData with $GroupInfoRoute {
+  final String chatId;
+  const GroupInfoRoute({required this.chatId});
+  @override
+  Widget build(BuildContext context, GoRouterState state) => GroupInfoScreen(conversationId: chatId);
+}
 
 // Stories Branch
 class StoriesBranch extends StatefulShellBranchData {
@@ -132,12 +147,6 @@ class StoriesRoute extends GoRouteData with $StoriesRoute {
   const StoriesRoute();
   @override
   Widget build(BuildContext context, GoRouterState state) => const StoriesScreen();
-}
-class StoryDetailRoute extends GoRouteData with $StoryDetailRoute {
-  final String storyId;
-  const StoryDetailRoute({required this.storyId});
-  @override
-  Widget build(BuildContext context, GoRouterState state) => StoryDetailScreen(storyId: storyId);
 }
 
 // Connections Branch
