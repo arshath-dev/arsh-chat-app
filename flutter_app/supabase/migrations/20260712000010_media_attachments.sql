@@ -156,7 +156,7 @@ DECLARE
     v_uid UUID := auth.uid();
     v_is_active BOOLEAN;
     v_is_member BOOLEAN;
-    v_intent_id UUID := uuid_generate_v4();
+    v_intent_id UUID := extensions.uuid_generate_v4();
     v_storage_path TEXT;
     v_intent public.attachment_upload_intents;
 BEGIN

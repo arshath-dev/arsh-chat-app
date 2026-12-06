@@ -94,7 +94,7 @@ RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $$$
+AS $$
 DECLARE
     v_uid UUID := auth.uid();
     v_msg public.messages%ROWTYPE;
@@ -158,7 +158,7 @@ BEGIN
 
     RETURN '{"success": true}'::jsonb;
 END;
-$$$;
+$$;
 
 -- Revoke permissions and grant only to authenticated users
 REVOKE EXECUTE ON FUNCTION public.delete_message_for_everyone(UUID) FROM PUBLIC;

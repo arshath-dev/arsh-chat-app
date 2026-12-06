@@ -31,8 +31,8 @@ BEGIN
         RAISE EXCEPTION 'Caller does not have permission to create invites';
     END IF;
 
-    v_raw_token := encode(gen_random_bytes(24), 'base64');
-    v_token_hash := encode(digest(v_raw_token, 'sha256'), 'hex');
+    v_raw_token := encode(extensions.gen_random_bytes(24), 'base64');
+    v_token_hash := encode(extensions.digest(v_raw_token, 'sha256'), 'hex');
 
     INSERT INTO group_invite_links (
         conversation_id, created_by, token_hash, expires_at, maximum_uses, requires_approval
@@ -98,7 +98,7 @@ SET search_path = public
 AS $$
 DECLARE
     v_caller_id UUID := auth.uid();
-    v_token_hash TEXT := encode(digest(p_raw_token, 'sha256'), 'hex');
+    v_token_hash TEXT := encode(extensions.digest(p_raw_token, 'sha256'), 'hex');
     v_invite RECORD;
     v_target_status membership_status;
     v_is_deleted BOOLEAN;
