@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/providers/supabase_providers.dart';
 import '../providers/chat_providers.dart';
 
@@ -87,7 +86,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                 title: const Text('Document'),
                 onTap: () async {
                   Navigator.pop(context);
-                  final result = await FilePicker.platform.pickFiles(allowMultiple: true);
+                  final result = await FilePicker.pickFiles(allowMultiple: true);
                   if (result != null && result.paths.isNotEmpty) {
                     _sendMessage(filePaths: result.paths.where((p) => p != null).cast<String>().toList());
                   }

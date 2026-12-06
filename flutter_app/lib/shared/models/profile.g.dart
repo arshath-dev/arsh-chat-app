@@ -8,32 +8,38 @@ part of 'profile.dart';
 
 _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
   id: json['id'] as String,
-  username: json['username'] as String,
-  displayName: json['displayName'] as String,
-  avatarPath: json['avatarPath'] as String?,
+  username: json['username'] as String?,
+  displayName: json['display_name'] as String?,
+  avatarPath: json['avatar_path'] as String?,
   bio: json['bio'] as String?,
-  profileCompletedAt: json['profileCompletedAt'] == null
+  phoneNumber: json['phone_number'] as String?,
+  profileCompletedAt: json['profile_completed_at'] == null
       ? null
-      : DateTime.parse(json['profileCompletedAt'] as String),
-  isSuspended: json['isSuspended'] as bool? ?? false,
-  isDeleted: json['isDeleted'] as bool? ?? false,
-  createdAt: json['createdAt'] == null
+      : DateTime.parse(json['profile_completed_at'] as String),
+  lastSeenAt: json['last_seen_at'] == null
       ? null
-      : DateTime.parse(json['createdAt'] as String),
-  updatedAt: json['updatedAt'] == null
+      : DateTime.parse(json['last_seen_at'] as String),
+  isSuspended: json['is_suspended'] as bool? ?? false,
+  isDeleted: json['is_deleted'] as bool? ?? false,
+  createdAt: json['created_at'] == null
       ? null
-      : DateTime.parse(json['updatedAt'] as String),
+      : DateTime.parse(json['created_at'] as String),
+  updatedAt: json['updated_at'] == null
+      ? null
+      : DateTime.parse(json['updated_at'] as String),
 );
 
 Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
   'id': instance.id,
   'username': instance.username,
-  'displayName': instance.displayName,
-  'avatarPath': instance.avatarPath,
+  'display_name': instance.displayName,
+  'avatar_path': instance.avatarPath,
   'bio': instance.bio,
-  'profileCompletedAt': instance.profileCompletedAt?.toIso8601String(),
-  'isSuspended': instance.isSuspended,
-  'isDeleted': instance.isDeleted,
-  'createdAt': instance.createdAt?.toIso8601String(),
-  'updatedAt': instance.updatedAt?.toIso8601String(),
+  'phone_number': instance.phoneNumber,
+  'profile_completed_at': instance.profileCompletedAt?.toIso8601String(),
+  'last_seen_at': instance.lastSeenAt?.toIso8601String(),
+  'is_suspended': instance.isSuspended,
+  'is_deleted': instance.isDeleted,
+  'created_at': instance.createdAt?.toIso8601String(),
+  'updated_at': instance.updatedAt?.toIso8601String(),
 };

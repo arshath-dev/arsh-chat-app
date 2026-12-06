@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class AppLogger extends ProviderObserver {
+final class AppLogger extends ProviderObserver {
   // Redact potentially sensitive patterns
   final _emailRegex = RegExp(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+');
   final _phoneRegex = RegExp(r'\+?[0-9]{10,15}');
@@ -29,24 +29,18 @@ class AppLogger extends ProviderObserver {
     debugPrint('WARNING: ${_redact(message)}');
   }
 
-  // Riverpod overrides
+  // Riverpod: only report provider failures; logging every update is noise.
   @override
-  void didUpdateProvider(
-    ProviderBase<Object?> provider,
-    Object? previousValue,
-    Object? newValue,
-    ProviderContainer container,
+  void providerDidFail(
+    ProviderObserverContext context,
+    Object error,
+    StackTrace stackTrace,
   ) {
-    if (kReleaseMode) return;
-    final msg = 'Provider ${provider.name ?? provider.runtimeType} updated';
-    info(msg);
-  }
-
-  @override
-  void didAddProvider(
-      ProviderBase<Object?> provider, Object? value, ProviderContainer container) {
-    if (kReleaseMode) return;
-    info('Provider ${provider.name ?? provider.runtimeType} added');
+    this.error(
+      'Provider ${context.provider.name ?? context.provider.runtimeType} failed',
+      error,
+      stackTrace,
+    );
   }
 }
 

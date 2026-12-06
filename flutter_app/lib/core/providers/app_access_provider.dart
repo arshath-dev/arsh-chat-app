@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../shared/models/profile.dart';
 import 'auth_state_provider.dart';
 import 'current_user_provider.dart';
@@ -36,7 +35,7 @@ final appAccessProvider = Provider<AppAccessState>((ref) {
     return AppInitializationFailed(authAsyncValue.error!);
   }
 
-  final session = authAsyncValue.valueOrNull?.session;
+  final session = authAsyncValue.value?.session;
   if (session == null) {
     return AppUnauthenticated();
   }
@@ -51,7 +50,7 @@ final appAccessProvider = Provider<AppAccessState>((ref) {
     return AppInitializationFailed(profileAsyncValue.error!);
   }
 
-  final profile = profileAsyncValue.valueOrNull;
+  final profile = profileAsyncValue.value;
   if (profile == null) {
     return AppProfileMissing();
   }
@@ -59,7 +58,7 @@ final appAccessProvider = Provider<AppAccessState>((ref) {
     return AppSuspended(profile);
   }
 
-  if (profile.username.isEmpty || profile.profileCompletedAt == null) {
+  if (!profile.isComplete) {
     return AppProfileMissing();
   }
 

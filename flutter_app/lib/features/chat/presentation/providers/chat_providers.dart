@@ -6,7 +6,6 @@ import '../../data/repositories/chat_repository_impl.dart';
 import '../../data/datasources/chat_sync_service.dart';
 import '../../data/datasources/media_cache_service.dart';
 import '../../../../core/storage/app_database.dart';
-import '../../../../core/providers/app_access_provider.dart';
 
 final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   return ChatRepositoryImpl(

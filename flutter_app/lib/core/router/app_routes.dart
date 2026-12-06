@@ -7,6 +7,7 @@ import '../../features/chat/presentation/screens/chat_detail_screen.dart';
 import '../../features/connections/presentation/screens/connections_screen.dart';
 import '../../features/connections/presentation/screens/discover_screen.dart';
 import '../../shared/widgets/app_shell.dart';
+import '../../features/shared_screens.dart' hide ConnectionsScreen;
 
 part 'app_routes.g.dart';
 
@@ -92,7 +93,7 @@ class StartupErrorRoute extends GoRouteData with $StartupErrorRoute {
     ),
   ],
 )
-class AppShellRoute extends StatefulShellRouteData with $AppShellRoute {
+class AppShellRoute extends StatefulShellRouteData {
   const AppShellRoute();
 
   @override

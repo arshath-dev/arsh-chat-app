@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Profile {
 
- String get id; String get username; String get displayName; String? get avatarPath; String? get bio; DateTime? get profileCompletedAt; bool get isSuspended; bool get isDeleted; DateTime? get createdAt; DateTime? get updatedAt;
+ String get id; String? get username; String? get displayName; String? get avatarPath; String? get bio; String? get phoneNumber; DateTime? get profileCompletedAt; DateTime? get lastSeenAt; bool get isSuspended; bool get isDeleted; DateTime? get createdAt; DateTime? get updatedAt;
 /// Create a copy of Profile
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -28,16 +28,16 @@ $ProfileCopyWith<Profile> get copyWith => _$ProfileCopyWithImpl<Profile>(this as
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Profile&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarPath, avatarPath) || other.avatarPath == avatarPath)&&(identical(other.bio, bio) || other.bio == bio)&&(identical(other.profileCompletedAt, profileCompletedAt) || other.profileCompletedAt == profileCompletedAt)&&(identical(other.isSuspended, isSuspended) || other.isSuspended == isSuspended)&&(identical(other.isDeleted, isDeleted) || other.isDeleted == isDeleted)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Profile&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarPath, avatarPath) || other.avatarPath == avatarPath)&&(identical(other.bio, bio) || other.bio == bio)&&(identical(other.phoneNumber, phoneNumber) || other.phoneNumber == phoneNumber)&&(identical(other.profileCompletedAt, profileCompletedAt) || other.profileCompletedAt == profileCompletedAt)&&(identical(other.lastSeenAt, lastSeenAt) || other.lastSeenAt == lastSeenAt)&&(identical(other.isSuspended, isSuspended) || other.isSuspended == isSuspended)&&(identical(other.isDeleted, isDeleted) || other.isDeleted == isDeleted)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,username,displayName,avatarPath,bio,profileCompletedAt,isSuspended,isDeleted,createdAt,updatedAt);
+int get hashCode => Object.hash(runtimeType,id,username,displayName,avatarPath,bio,phoneNumber,profileCompletedAt,lastSeenAt,isSuspended,isDeleted,createdAt,updatedAt);
 
 @override
 String toString() {
-  return 'Profile(id: $id, username: $username, displayName: $displayName, avatarPath: $avatarPath, bio: $bio, profileCompletedAt: $profileCompletedAt, isSuspended: $isSuspended, isDeleted: $isDeleted, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'Profile(id: $id, username: $username, displayName: $displayName, avatarPath: $avatarPath, bio: $bio, phoneNumber: $phoneNumber, profileCompletedAt: $profileCompletedAt, lastSeenAt: $lastSeenAt, isSuspended: $isSuspended, isDeleted: $isDeleted, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -48,7 +48,7 @@ abstract mixin class $ProfileCopyWith<$Res>  {
   factory $ProfileCopyWith(Profile value, $Res Function(Profile) _then) = _$ProfileCopyWithImpl;
 @useResult
 $Res call({
- String id, String username, String displayName, String? avatarPath, String? bio, DateTime? profileCompletedAt, bool isSuspended, bool isDeleted, DateTime? createdAt, DateTime? updatedAt
+ String id, String? username, String? displayName, String? avatarPath, String? bio, String? phoneNumber, DateTime? profileCompletedAt, DateTime? lastSeenAt, bool isSuspended, bool isDeleted, DateTime? createdAt, DateTime? updatedAt
 });
 
 
@@ -65,14 +65,16 @@ class _$ProfileCopyWithImpl<$Res>
 
 /// Create a copy of Profile
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? username = null,Object? displayName = null,Object? avatarPath = freezed,Object? bio = freezed,Object? profileCompletedAt = freezed,Object? isSuspended = null,Object? isDeleted = null,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? username = freezed,Object? displayName = freezed,Object? avatarPath = freezed,Object? bio = freezed,Object? phoneNumber = freezed,Object? profileCompletedAt = freezed,Object? lastSeenAt = freezed,Object? isSuspended = null,Object? isDeleted = null,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as String,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
-as String,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
-as String,avatarPath: freezed == avatarPath ? _self.avatarPath : avatarPath // ignore: cast_nullable_to_non_nullable
+as String,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
+as String?,displayName: freezed == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
+as String?,avatarPath: freezed == avatarPath ? _self.avatarPath : avatarPath // ignore: cast_nullable_to_non_nullable
 as String?,bio: freezed == bio ? _self.bio : bio // ignore: cast_nullable_to_non_nullable
+as String?,phoneNumber: freezed == phoneNumber ? _self.phoneNumber : phoneNumber // ignore: cast_nullable_to_non_nullable
 as String?,profileCompletedAt: freezed == profileCompletedAt ? _self.profileCompletedAt : profileCompletedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,lastSeenAt: freezed == lastSeenAt ? _self.lastSeenAt : lastSeenAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,isSuspended: null == isSuspended ? _self.isSuspended : isSuspended // ignore: cast_nullable_to_non_nullable
 as bool,isDeleted: null == isDeleted ? _self.isDeleted : isDeleted // ignore: cast_nullable_to_non_nullable
 as bool,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
@@ -162,10 +164,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String username,  String displayName,  String? avatarPath,  String? bio,  DateTime? profileCompletedAt,  bool isSuspended,  bool isDeleted,  DateTime? createdAt,  DateTime? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String? username,  String? displayName,  String? avatarPath,  String? bio,  String? phoneNumber,  DateTime? profileCompletedAt,  DateTime? lastSeenAt,  bool isSuspended,  bool isDeleted,  DateTime? createdAt,  DateTime? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Profile() when $default != null:
-return $default(_that.id,_that.username,_that.displayName,_that.avatarPath,_that.bio,_that.profileCompletedAt,_that.isSuspended,_that.isDeleted,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.username,_that.displayName,_that.avatarPath,_that.bio,_that.phoneNumber,_that.profileCompletedAt,_that.lastSeenAt,_that.isSuspended,_that.isDeleted,_that.createdAt,_that.updatedAt);case _:
   return orElse();
 
 }
@@ -183,10 +185,10 @@ return $default(_that.id,_that.username,_that.displayName,_that.avatarPath,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String username,  String displayName,  String? avatarPath,  String? bio,  DateTime? profileCompletedAt,  bool isSuspended,  bool isDeleted,  DateTime? createdAt,  DateTime? updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String? username,  String? displayName,  String? avatarPath,  String? bio,  String? phoneNumber,  DateTime? profileCompletedAt,  DateTime? lastSeenAt,  bool isSuspended,  bool isDeleted,  DateTime? createdAt,  DateTime? updatedAt)  $default,) {final _that = this;
 switch (_that) {
 case _Profile():
-return $default(_that.id,_that.username,_that.displayName,_that.avatarPath,_that.bio,_that.profileCompletedAt,_that.isSuspended,_that.isDeleted,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.username,_that.displayName,_that.avatarPath,_that.bio,_that.phoneNumber,_that.profileCompletedAt,_that.lastSeenAt,_that.isSuspended,_that.isDeleted,_that.createdAt,_that.updatedAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -203,10 +205,10 @@ return $default(_that.id,_that.username,_that.displayName,_that.avatarPath,_that
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String username,  String displayName,  String? avatarPath,  String? bio,  DateTime? profileCompletedAt,  bool isSuspended,  bool isDeleted,  DateTime? createdAt,  DateTime? updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String? username,  String? displayName,  String? avatarPath,  String? bio,  String? phoneNumber,  DateTime? profileCompletedAt,  DateTime? lastSeenAt,  bool isSuspended,  bool isDeleted,  DateTime? createdAt,  DateTime? updatedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _Profile() when $default != null:
-return $default(_that.id,_that.username,_that.displayName,_that.avatarPath,_that.bio,_that.profileCompletedAt,_that.isSuspended,_that.isDeleted,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.username,_that.displayName,_that.avatarPath,_that.bio,_that.phoneNumber,_that.profileCompletedAt,_that.lastSeenAt,_that.isSuspended,_that.isDeleted,_that.createdAt,_that.updatedAt);case _:
   return null;
 
 }
@@ -217,16 +219,18 @@ return $default(_that.id,_that.username,_that.displayName,_that.avatarPath,_that
 /// @nodoc
 @JsonSerializable()
 
-class _Profile implements Profile {
-  const _Profile({required this.id, required this.username, required this.displayName, this.avatarPath, this.bio, this.profileCompletedAt, this.isSuspended = false, this.isDeleted = false, this.createdAt, this.updatedAt});
+class _Profile extends Profile {
+  const _Profile({required this.id, this.username, this.displayName, this.avatarPath, this.bio, this.phoneNumber, this.profileCompletedAt, this.lastSeenAt, this.isSuspended = false, this.isDeleted = false, this.createdAt, this.updatedAt}): super._();
   factory _Profile.fromJson(Map<String, dynamic> json) => _$ProfileFromJson(json);
 
 @override final  String id;
-@override final  String username;
-@override final  String displayName;
+@override final  String? username;
+@override final  String? displayName;
 @override final  String? avatarPath;
 @override final  String? bio;
+@override final  String? phoneNumber;
 @override final  DateTime? profileCompletedAt;
+@override final  DateTime? lastSeenAt;
 @override@JsonKey() final  bool isSuspended;
 @override@JsonKey() final  bool isDeleted;
 @override final  DateTime? createdAt;
@@ -245,16 +249,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Profile&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarPath, avatarPath) || other.avatarPath == avatarPath)&&(identical(other.bio, bio) || other.bio == bio)&&(identical(other.profileCompletedAt, profileCompletedAt) || other.profileCompletedAt == profileCompletedAt)&&(identical(other.isSuspended, isSuspended) || other.isSuspended == isSuspended)&&(identical(other.isDeleted, isDeleted) || other.isDeleted == isDeleted)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Profile&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.displayName, displayName) || other.displayName == displayName)&&(identical(other.avatarPath, avatarPath) || other.avatarPath == avatarPath)&&(identical(other.bio, bio) || other.bio == bio)&&(identical(other.phoneNumber, phoneNumber) || other.phoneNumber == phoneNumber)&&(identical(other.profileCompletedAt, profileCompletedAt) || other.profileCompletedAt == profileCompletedAt)&&(identical(other.lastSeenAt, lastSeenAt) || other.lastSeenAt == lastSeenAt)&&(identical(other.isSuspended, isSuspended) || other.isSuspended == isSuspended)&&(identical(other.isDeleted, isDeleted) || other.isDeleted == isDeleted)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,username,displayName,avatarPath,bio,profileCompletedAt,isSuspended,isDeleted,createdAt,updatedAt);
+int get hashCode => Object.hash(runtimeType,id,username,displayName,avatarPath,bio,phoneNumber,profileCompletedAt,lastSeenAt,isSuspended,isDeleted,createdAt,updatedAt);
 
 @override
 String toString() {
-  return 'Profile(id: $id, username: $username, displayName: $displayName, avatarPath: $avatarPath, bio: $bio, profileCompletedAt: $profileCompletedAt, isSuspended: $isSuspended, isDeleted: $isDeleted, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'Profile(id: $id, username: $username, displayName: $displayName, avatarPath: $avatarPath, bio: $bio, phoneNumber: $phoneNumber, profileCompletedAt: $profileCompletedAt, lastSeenAt: $lastSeenAt, isSuspended: $isSuspended, isDeleted: $isDeleted, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -265,7 +269,7 @@ abstract mixin class _$ProfileCopyWith<$Res> implements $ProfileCopyWith<$Res> {
   factory _$ProfileCopyWith(_Profile value, $Res Function(_Profile) _then) = __$ProfileCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String username, String displayName, String? avatarPath, String? bio, DateTime? profileCompletedAt, bool isSuspended, bool isDeleted, DateTime? createdAt, DateTime? updatedAt
+ String id, String? username, String? displayName, String? avatarPath, String? bio, String? phoneNumber, DateTime? profileCompletedAt, DateTime? lastSeenAt, bool isSuspended, bool isDeleted, DateTime? createdAt, DateTime? updatedAt
 });
 
 
@@ -282,14 +286,16 @@ class __$ProfileCopyWithImpl<$Res>
 
 /// Create a copy of Profile
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? username = null,Object? displayName = null,Object? avatarPath = freezed,Object? bio = freezed,Object? profileCompletedAt = freezed,Object? isSuspended = null,Object? isDeleted = null,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? username = freezed,Object? displayName = freezed,Object? avatarPath = freezed,Object? bio = freezed,Object? phoneNumber = freezed,Object? profileCompletedAt = freezed,Object? lastSeenAt = freezed,Object? isSuspended = null,Object? isDeleted = null,Object? createdAt = freezed,Object? updatedAt = freezed,}) {
   return _then(_Profile(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as String,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
-as String,displayName: null == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
-as String,avatarPath: freezed == avatarPath ? _self.avatarPath : avatarPath // ignore: cast_nullable_to_non_nullable
+as String,username: freezed == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
+as String?,displayName: freezed == displayName ? _self.displayName : displayName // ignore: cast_nullable_to_non_nullable
+as String?,avatarPath: freezed == avatarPath ? _self.avatarPath : avatarPath // ignore: cast_nullable_to_non_nullable
 as String?,bio: freezed == bio ? _self.bio : bio // ignore: cast_nullable_to_non_nullable
+as String?,phoneNumber: freezed == phoneNumber ? _self.phoneNumber : phoneNumber // ignore: cast_nullable_to_non_nullable
 as String?,profileCompletedAt: freezed == profileCompletedAt ? _self.profileCompletedAt : profileCompletedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,lastSeenAt: freezed == lastSeenAt ? _self.lastSeenAt : lastSeenAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,isSuspended: null == isSuspended ? _self.isSuspended : isSuspended // ignore: cast_nullable_to_non_nullable
 as bool,isDeleted: null == isDeleted ? _self.isDeleted : isDeleted // ignore: cast_nullable_to_non_nullable
 as bool,createdAt: freezed == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable

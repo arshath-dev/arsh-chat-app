@@ -1,16 +1,25 @@
+/// Build-time configuration, passed with `--dart-define` (or
+/// `--dart-define-from-file=env/dev.json`).
 class AppEnvironment {
   static const String supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: 'http://10.0.2.2:54321', // Default to local supabase for Android emulator
+    defaultValue: 'https://placeholder.supabase.co',
   );
-  
+
   static const String supabaseAnonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
     defaultValue: 'placeholder_anon_key',
   );
 
-  static Future<void> load() async {
-    // Optionally load from flutter_dotenv if needed later, 
-    // for now we rely on --dart-define which is synchronous.
-  }
+  /// One of `dev`, `staging`, `prod`.
+  static const String appEnv = String.fromEnvironment(
+    'APP_ENV',
+    defaultValue: 'dev',
+  );
+
+  static bool get isDev => appEnv == 'dev';
+
+  static bool get isConfigured =>
+      supabaseUrl != 'https://placeholder.supabase.co' &&
+      supabaseAnonKey != 'placeholder_anon_key';
 }

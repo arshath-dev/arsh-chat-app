@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:tusc/tusc.dart';
-import 'package:path/path.dart' as p;
 import 'package:cross_file/cross_file.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../../core/config/environment.dart';

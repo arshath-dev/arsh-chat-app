@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phone_form_field/phone_form_field.dart';
 import 'package:pinput/pinput.dart';
-import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_routes.dart';
 import '../controllers/auth_controller.dart';
 import '../controllers/auth_flow_state.dart';
@@ -78,8 +77,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               PhoneFormField(
                 controller: _phoneController,
                 validator: PhoneValidator.compose([
-                  PhoneValidator.required(errorText: "Phone number is required"),
-                  PhoneValidator.validMobile(errorText: "Please enter a valid mobile number"),
+                  PhoneValidator.required(context, errorText: "Phone number is required"),
+                  PhoneValidator.validMobile(context, errorText: "Please enter a valid mobile number"),
                 ]),
                 countrySelectorNavigator: const CountrySelectorNavigator.dialog(),
                 decoration: const InputDecoration(

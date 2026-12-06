@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'profile_providers.dart';
+import '../providers/profile_providers.dart';
 
 class ProfileController extends AsyncNotifier<void> {
   @override

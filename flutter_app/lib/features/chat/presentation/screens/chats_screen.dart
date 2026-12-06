@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/router/app_routes.dart';
 import '../providers/chat_providers.dart';
 import 'package:timeago/timeago.dart' as timeago;

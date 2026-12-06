@@ -5,7 +5,7 @@ import '../../shared/models/profile.dart';
 import '../logging/app_logger.dart';
 
 final currentUserProvider = StreamProvider<Profile?>((ref) {
-  final authState = ref.watch(authStateProvider).valueOrNull;
+  final authState = ref.watch(authStateProvider).value;
   final session = authState?.session;
   final client = ref.watch(supabaseClientProvider);
 

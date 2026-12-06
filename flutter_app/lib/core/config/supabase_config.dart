@@ -1,19 +1,20 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:arsh_chat/core/config/environment.dart';
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'environment.dart';
 
 class SupabaseConfig {
   static Future<void> initialize() async {
-    if (Environment.supabaseUrl == 'https://placeholder.supabase.co' ||
-        Environment.supabaseAnonKey == 'placeholder_anon_key') {
-      // Log warning in real app
-      debugPrint('WARNING: Using placeholder Supabase credentials.');
+    if (!AppEnvironment.isConfigured) {
+      debugPrint(
+        'WARNING: Supabase is not configured. Run with '
+        '--dart-define-from-file=env/dev.json (see env/dev.example.json).',
+      );
     }
 
     await Supabase.initialize(
-      url: Environment.supabaseUrl,
-      publishableKey: Environment.supabaseAnonKey,
-      debug: Environment.isDev,
+      url: AppEnvironment.supabaseUrl,
+      publishableKey: AppEnvironment.supabaseAnonKey,
+      debug: AppEnvironment.isDev && kDebugMode,
     );
   }
 
