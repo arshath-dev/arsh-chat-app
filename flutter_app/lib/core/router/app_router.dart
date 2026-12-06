@@ -56,9 +56,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // App is Authenticated and Active.
       // If they are on a login/auth-only route or splash, redirect them to home (chats).
       // Otherwise, let them proceed to their intended deep link.
-      if (currentLoc == '/splash' || 
-          currentLoc.startsWith('/login') || 
-          currentLoc.startsWith('/otp-verify')) {
+      // (Includes the gate screens: finishing the profile must leave
+      // /complete-profile, and a lifted suspension must leave its screen.)
+      if (currentLoc == '/splash' ||
+          currentLoc.startsWith('/login') ||
+          currentLoc.startsWith('/otp-verify') ||
+          currentLoc == '/complete-profile' ||
+          currentLoc == '/account-suspended' ||
+          currentLoc.startsWith('/startup-error')) {
         return const ChatsRoute().location;
       }
 
