@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/logging/app_logger.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../shared/widgets/user_avatar.dart';
+import '../../chat/presentation/providers/chat_providers.dart';
 import '../../connections/presentation/providers/connections_providers.dart';
 import '../data/groups_repository.dart';
 import 'groups_providers.dart';
@@ -19,7 +21,7 @@ class ConnectionPicker extends ConsumerWidget {
     final async = ref.watch(acceptedConnectionsProvider);
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Could not load connections: $e')),
+      error: (e, _) => Center(child: Text('Could not load connections. ${friendlyError(e)}', textAlign: TextAlign.center)),
       data: (all) {
         final people = all.where((c) => !excluded.contains(c.userId)).toList();
         if (people.isEmpty) {
@@ -83,6 +85,9 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             description: _description.text.trim(),
             memberIds: _selected.toList(),
           );
+      // Load the new group into the chat list first, so the chat opens with
+      // its name and group header.
+      await ref.read(chatSyncServiceProvider).refreshConversations();
       if (!mounted) return;
       ChatDetailRoute(chatId: id).go(context);
     } catch (e) {
@@ -159,6 +164,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
 /// Asks for an invite link, shows which group it is, and joins it.
 Future<void> showJoinGroupDialog(BuildContext context, WidgetRef ref, {String? initialLink}) async {
   final repo = ref.read(groupsRepositoryProvider);
+  final sync = ref.read(chatSyncServiceProvider);
   final messenger = ScaffoldMessenger.of(context);
   final router = context;
 
@@ -219,6 +225,7 @@ Future<void> showJoinGroupDialog(BuildContext context, WidgetRef ref, {String? i
 
   try {
     final id = await repo.joinWithInvite(token);
+    await sync.refreshConversations();
     if (router.mounted) ChatDetailRoute(chatId: id).go(router);
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(groupErrorMessage(e))));

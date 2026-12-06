@@ -49,7 +49,7 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
-            style: danger ? FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error) : null,
+            style: danger ? FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Colors.white) : null,
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(action),
           ),
@@ -66,24 +66,49 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Edit group'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, maxLength: 60, decoration: const InputDecoration(labelText: 'Group name')),
-          TextField(controller: desc, maxLength: 300, maxLines: 3, minLines: 1, decoration: const InputDecoration(labelText: 'Description')),
-        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: name,
+              maxLength: 60,
+              decoration: const InputDecoration(labelText: 'Group name'),
+            ),
+            TextField(
+              controller: desc,
+              maxLength: 300,
+              maxLines: 3,
+              minLines: 1,
+              decoration: const InputDecoration(labelText: 'Description'),
+            ),
+          ],
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
         ],
       ),
     );
+    final title = name.text.trim();
+    final description = desc.text.trim();
+    // Dispose after the dialog's closing animation has finished with them.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => Future.delayed(const Duration(milliseconds: 400), () {
+        name.dispose();
+        desc.dispose();
+      }),
+    );
     if (save != true) return;
-    await _run(() => _repo.updateDetails(_id, title: name.text.trim(), description: desc.text.trim()), done: 'Group updated');
+    await _run(
+      () => _repo.updateDetails(_id, title: title, description: description),
+      done: 'Group updated',
+    );
   }
 
   Future<void> _addPeople(GroupInfo info) async {
-    final picked = await Navigator.of(context).push<Set<String>>(MaterialPageRoute(
-      builder: (_) => _AddPeoplePage(excluded: info.members.map((m) => m.userId).toSet()),
-    ));
+    final picked = await Navigator.of(
+      context,
+    ).push<Set<String>>(MaterialPageRoute(builder: (_) => _AddPeoplePage(excluded: info.members.map((m) => m.userId).toSet())));
     if (picked == null || picked.isEmpty) return;
     await _run(() async {
       for (final id in picked) {
@@ -105,30 +130,36 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Invite link', style: Theme.of(ctx).textTheme.titleMedium),
-            const SizedBox(height: 12),
-            Container(
-              color: Colors.white,
-              padding: const EdgeInsets.all(8),
-              child: QrImageView(data: link!, size: 200),
-            ),
-            const SizedBox(height: 12),
-            SelectableText(link!, textAlign: TextAlign.center, style: Theme.of(ctx).textTheme.bodySmall),
-            const SizedBox(height: 4),
-            Text('Scan it in Find people, or paste it in Chats → Join a group. Valid for 7 days.',
-                textAlign: TextAlign.center, style: Theme.of(ctx).textTheme.bodySmall),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.copy),
-              label: const Text('Copy link'),
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: link!));
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copied')));
-              },
-            ),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Invite link', style: Theme.of(ctx).textTheme.titleMedium),
+              const SizedBox(height: 12),
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.all(8),
+                child: QrImageView(data: link!, size: 200),
+              ),
+              const SizedBox(height: 12),
+              SelectableText(link!, textAlign: TextAlign.center, style: Theme.of(ctx).textTheme.bodySmall),
+              const SizedBox(height: 4),
+              Text(
+                'Scan it in Find people, or paste it in Chats → Join a group. Valid for 7 days.',
+                textAlign: TextAlign.center,
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy link'),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: link!));
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copied')));
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -140,22 +171,41 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: UserAvatar(avatarPath: m.avatarPath, name: m.name), title: Text(m.name), subtitle: m.username == null ? null : Text('@${m.username}')),
-          const Divider(height: 1),
-          if (info.amOwner && m.role == 'member')
-            ListTile(leading: const Icon(Icons.shield_outlined), title: const Text('Make admin'), onTap: () => Navigator.pop(ctx, 'admin')),
-          if (info.amOwner && m.role == 'admin')
-            ListTile(leading: const Icon(Icons.remove_moderator_outlined), title: const Text('Remove as admin'), onTap: () => Navigator.pop(ctx, 'member')),
-          if (info.amOwner)
-            ListTile(leading: const Icon(Icons.workspace_premium_outlined), title: const Text('Make owner'), onTap: () => Navigator.pop(ctx, 'owner')),
-          if (canRemove)
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             ListTile(
-              leading: Icon(Icons.person_remove_outlined, color: Theme.of(ctx).colorScheme.error),
-              title: Text('Remove from group', style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
-              onTap: () => Navigator.pop(ctx, 'remove'),
+              leading: UserAvatar(avatarPath: m.avatarPath, name: m.name),
+              title: Text(m.name),
+              subtitle: m.username == null ? null : Text('@${m.username}'),
             ),
-        ]),
+            const Divider(height: 1),
+            if (info.amOwner && m.role == 'member')
+              ListTile(
+                leading: const Icon(Icons.shield_outlined),
+                title: const Text('Make admin'),
+                onTap: () => Navigator.pop(ctx, 'admin'),
+              ),
+            if (info.amOwner && m.role == 'admin')
+              ListTile(
+                leading: const Icon(Icons.remove_moderator_outlined),
+                title: const Text('Remove as admin'),
+                onTap: () => Navigator.pop(ctx, 'member'),
+              ),
+            if (info.amOwner)
+              ListTile(
+                leading: const Icon(Icons.workspace_premium_outlined),
+                title: const Text('Make owner'),
+                onTap: () => Navigator.pop(ctx, 'owner'),
+              ),
+            if (canRemove)
+              ListTile(
+                leading: Icon(Icons.person_remove_outlined, color: Theme.of(ctx).colorScheme.error),
+                title: Text('Remove from group', style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+                onTap: () => Navigator.pop(ctx, 'remove'),
+              ),
+          ],
+        ),
       ),
     );
     switch (action) {
@@ -176,9 +226,9 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
 
   Future<void> _leave(GroupInfo info) async {
     if (info.amOwner) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Make someone else the owner first (tap a member), or delete the group.'),
-      ));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Make someone else the owner first (tap a member), or delete the group.')));
       return;
     }
     if (!await _confirm('Leave ${info.title}?', 'You will stop getting messages from this group.', 'Leave', danger: true)) return;
@@ -204,7 +254,10 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
-          child: Padding(padding: const EdgeInsets.all(24), child: Text(groupErrorMessage(e), textAlign: TextAlign.center)),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(groupErrorMessage(e), textAlign: TextAlign.center),
+          ),
         ),
         data: (info) => RefreshIndicator(
           onRefresh: () => ref.refresh(groupInfoProvider(_id).future),
@@ -222,7 +275,11 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
               ),
               const SizedBox(height: 12),
               Text(info.title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
-              Text('Group · ${info.members.length} members', textAlign: TextAlign.center, style: TextStyle(color: scheme.onSurfaceVariant)),
+              Text(
+                'Group · ${info.members.length} members',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: scheme.onSurfaceVariant),
+              ),
               if ((info.description ?? '').isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
@@ -235,7 +292,11 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
               const Divider(),
               if (info.amAdmin) ...[
                 ListTile(
-                  leading: CircleAvatar(backgroundColor: scheme.primary, foregroundColor: scheme.onPrimary, child: const Icon(Icons.person_add_alt_1)),
+                  leading: CircleAvatar(
+                    backgroundColor: scheme.primary,
+                    foregroundColor: scheme.onPrimary,
+                    child: const Icon(Icons.person_add_alt_1),
+                  ),
                   title: const Text('Add people'),
                   onTap: () => _addPeople(info),
                 ),
@@ -254,7 +315,10 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
               ],
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Text('${info.members.length} members', style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.primary)),
+                child: Text(
+                  '${info.members.length} members',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.primary),
+                ),
               ),
               for (final m in info.members)
                 ListTile(
@@ -266,7 +330,10 @@ class _GroupInfoScreenState extends ConsumerState<GroupInfoScreen> {
                       : Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(8)),
-                          child: Text(m.role == 'owner' ? 'Owner' : 'Admin', style: TextStyle(fontSize: 12, color: scheme.onPrimaryContainer)),
+                          child: Text(
+                            m.role == 'owner' ? 'Owner' : 'Admin',
+                            style: TextStyle(fontSize: 12, color: scheme.onPrimaryContainer),
+                          ),
                         ),
                   onTap: (m.userId == me || !info.amAdmin || m.role == 'owner') ? null : () => _memberActions(info, m),
                 ),

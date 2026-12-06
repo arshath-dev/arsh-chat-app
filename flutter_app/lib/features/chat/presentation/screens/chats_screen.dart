@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
+import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/current_user_provider.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/user_avatar.dart';
@@ -153,7 +154,7 @@ class ChatsScreen extends ConsumerWidget {
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, st) => Center(child: Text('Error: $err')),
+        error: (err, st) => Center(child: Text(friendlyError(err), textAlign: TextAlign.center)),
       ),
     );
   }

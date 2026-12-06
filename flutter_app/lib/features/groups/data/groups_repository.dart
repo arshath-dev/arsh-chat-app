@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/logging/app_logger.dart';
 import '../../../core/storage/app_database.dart';
 
 /// Prefix of group invite links / QR codes.
@@ -77,10 +78,7 @@ class GroupInvitePreview {
 }
 
 /// Turns a server error into a short sentence for a snackbar.
-String groupErrorMessage(Object error) {
-  if (error is PostgrestException) return error.message;
-  return 'Something went wrong. Please try again.';
-}
+String groupErrorMessage(Object error) => friendlyError(error);
 
 /// Accepts a full invite link, a QR value or the bare token.
 String? parseInviteToken(String input) {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/current_user_provider.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/user_avatar.dart';
@@ -24,6 +25,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   Timer? _debounce;
   List<Map<String, dynamic>> _results = [];
   bool _loading = false;
+  bool _searchFailed = false;
   String _lastQuery = '';
 
   @override
@@ -49,15 +51,22 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     try {
       final rows = await ref.read(connectionsRepositoryProvider).searchUsers(query);
       if (!mounted || query != _lastQuery) return;
-      setState(() => _results = rows);
+      setState(() {
+        _results = rows;
+        _searchFailed = false;
+      });
     } catch (e) {
-      if (mounted) _snack('Search failed: $e');
+      if (mounted && query == _lastQuery) setState(() => _searchFailed = true);
+      if (mounted) _snack('Search failed. ${friendlyError(e)}');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _snack(String text) {
+    if (!mounted) return; // results can arrive after the screen is closed
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
 
   void _setState(String userId, String state) {
     setState(() {
@@ -78,7 +87,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         _setState(userId, 'pending_incoming');
         _snack('They already sent you a request. Tap Accept.');
       } else {
-        _snack('Could not send request: $e');
+        _snack('Could not send request. ${friendlyError(e)}');
       }
     }
   }
@@ -88,12 +97,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     try {
       await ref.read(connectionsSyncServiceProvider).refresh();
       final requestId = await repo.incomingRequestIdFrom(userId);
-      if (requestId == null) throw Exception('request not found');
+      if (requestId == null) {
+        _snack('That request is no longer available.');
+        return;
+      }
       await repo.acceptRequest(requestId);
       _setState(userId, 'accepted');
       _snack('Connected');
     } catch (e) {
-      _snack('Could not accept: $e');
+      _snack('Could not accept. ${friendlyError(e)}');
     }
   }
 
@@ -102,14 +114,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       final chatId = await ref.read(connectionsRepositoryProvider).getOrCreateDirectConversation(userId);
       if (mounted) ChatDetailRoute(chatId: chatId).go(context);
     } catch (e) {
-      _snack('Could not open chat: $e');
+      _snack('Could not open chat. ${friendlyError(e)}');
     }
   }
 
   Future<void> _scan() async {
-    final value = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const _QrScannerPage()),
-    );
+    final value = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const _QrScannerPage()));
     if (value == null || !mounted) return;
     if (value.startsWith(groupInvitePrefix)) {
       await showJoinGroupDialog(context, ref, initialLink: value);
@@ -120,25 +130,34 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       return;
     }
     final token = Uri.parse(value).pathSegments.isEmpty ? '' : Uri.parse(value).pathSegments.last;
-    final user = await ref.read(connectionsRepositoryProvider).findByShareToken(token);
+    Map<String, dynamic>? user;
+    try {
+      user = await ref.read(connectionsRepositoryProvider).findByShareToken(token);
+    } catch (e) {
+      if (mounted) _snack('Could not look up that code. ${friendlyError(e)}');
+      return;
+    }
     if (!mounted) return;
-    if (user == null) {
+    final found = user;
+    if (found == null) {
       _snack('Profile not found.');
       return;
     }
-    final name = (user['display_name'] as String?)?.isNotEmpty == true ? user['display_name'] as String : user['username'] as String? ?? 'this user';
+    final name = (found['display_name'] as String?)?.isNotEmpty == true
+        ? found['display_name'] as String
+        : found['username'] as String? ?? 'this user';
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Connect with $name?'),
-        content: Text('@${user['username'] ?? ''}'),
+        content: Text('@${found['username'] ?? ''}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send request')),
         ],
       ),
     );
-    if (ok == true) await _connect(user['id'] as String);
+    if (ok == true) await _connect(found['id'] as String);
   }
 
   @override
@@ -159,7 +178,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 hintText: 'Search by username or name',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _loading
-                    ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      )
                     : null,
               ),
               onChanged: _onChanged,
@@ -169,22 +191,22 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           Expanded(
             child: showResults
                 ? (_results.isEmpty && !_loading
-                    ? const Center(child: Text('No people found.'))
-                    : ListView.builder(
-                        itemCount: _results.length,
-                        itemBuilder: (context, index) {
-                          final user = _results[index];
-                          final name = (user['display_name'] as String?)?.isNotEmpty == true
-                              ? user['display_name'] as String
-                              : user['username'] as String? ?? 'Unknown';
-                          return ListTile(
-                            leading: UserAvatar(avatarPath: user['avatar_path'] as String?, name: name),
-                            title: Text(name),
-                            subtitle: Text('@${user['username'] ?? ''}'),
-                            trailing: _actionFor(user),
-                          );
-                        },
-                      ))
+                      ? Center(child: Text(_searchFailed ? 'Could not search right now.' : 'No people found.'))
+                      : ListView.builder(
+                          itemCount: _results.length,
+                          itemBuilder: (context, index) {
+                            final user = _results[index];
+                            final name = (user['display_name'] as String?)?.isNotEmpty == true
+                                ? user['display_name'] as String
+                                : user['username'] as String? ?? 'Unknown';
+                            return ListTile(
+                              leading: UserAvatar(avatarPath: user['avatar_path'] as String?, name: name),
+                              title: Text(name),
+                              subtitle: Text('@${user['username'] ?? ''}'),
+                              trailing: _actionFor(user),
+                            );
+                          },
+                        ))
                 : _MyCode(token: me?.profileShareToken, onScan: _scan),
           ),
         ],
@@ -231,11 +253,7 @@ class _MyCode extends StatelessWidget {
               child: QrImageView(data: '$_qrPrefix$token', size: 200),
             ),
           const SizedBox(height: 24),
-          FilledButton.icon(
-            icon: const Icon(Icons.qr_code_scanner),
-            label: const Text('Scan a code'),
-            onPressed: onScan,
-          ),
+          FilledButton.icon(icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan a code'), onPressed: onScan),
         ],
       ),
     );
@@ -255,7 +273,7 @@ class _QrScannerPageState extends State<_QrScannerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan profile code')),
+      appBar: AppBar(title: const Text('Scan a code')),
       body: MobileScanner(
         onDetect: (capture) {
           if (_done) return;

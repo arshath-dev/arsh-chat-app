@@ -3,6 +3,7 @@ import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/logging/app_logger.dart';
 
 const storiesBucket = 'stories';
 
@@ -113,9 +114,8 @@ class StoryViewer {
 }
 
 String storyErrorMessage(Object error) {
-  if (error is PostgrestException) return error.message;
   if (error is StorageException) return 'Could not upload the photo. ${error.message}';
-  return 'Something went wrong. Please try again.';
+  return friendlyError(error);
 }
 
 class StoriesRepository {
@@ -128,7 +128,13 @@ class StoriesRepository {
   /// most recent first.
   Future<({StoryGroup? mine, List<StoryGroup> others})> fetchFeed() async {
     final res = await _client.rpc('get_story_feed');
-    final stories = (res as List).map((r) => Story.fromJson((r as Map).cast<String, dynamic>())).toList();
+    final now = DateTime.now();
+    final stories = (res as List)
+        .map((r) => Story.fromJson((r as Map).cast<String, dynamic>()))
+        // The server already hides expired stories; this guards against a
+        // phone clock that is ahead of it.
+        .where((s) => s.expiresAt.isAfter(now))
+        .toList();
 
     final byOwner = <String, List<Story>>{};
     for (final s in stories) {

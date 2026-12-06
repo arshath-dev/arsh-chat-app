@@ -24,8 +24,8 @@ abstract class ChatRepository {
   Future<void> syncLatestMessages(String conversationId);
 
   /// Fetches the page before the oldest message we have.
-  /// Returns false when there is nothing older.
-  Future<bool> loadOlderMessages(String conversationId);
+  /// Returns false when there is nothing older, null when the request failed.
+  Future<bool?> loadOlderMessages(String conversationId);
 
   /// Pulls attachment rows for the given server message ids.
   Future<void> fetchAttachments(List<String> messageIds);

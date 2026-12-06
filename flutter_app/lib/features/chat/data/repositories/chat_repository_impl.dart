@@ -273,7 +273,7 @@ class ChatRepositoryImpl implements ChatRepository {
   }
 
   @override
-  Future<bool> loadOlderMessages(String conversationId) async {
+  Future<bool?> loadOlderMessages(String conversationId) async {
     final oldest = await (_db.select(_db.localMessages)
           ..where((t) => t.conversationId.equals(conversationId) & t.isOptimistic.equals(false))
           ..orderBy([(t) => OrderingTerm(expression: t.createdAt)])
@@ -284,7 +284,7 @@ class ChatRepositoryImpl implements ChatRepository {
       return rows.length >= _pageSize;
     } catch (e, st) {
       appLogger.error('Failed to load older messages', e, st);
-      return false;
+      return null;
     }
   }
 

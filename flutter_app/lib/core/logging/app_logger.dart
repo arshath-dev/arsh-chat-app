@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 final class AppLogger extends ProviderObserver {
   // Redact potentially sensitive patterns
@@ -31,17 +34,32 @@ final class AppLogger extends ProviderObserver {
 
   // Riverpod: only report provider failures; logging every update is noise.
   @override
-  void providerDidFail(
-    ProviderObserverContext context,
-    Object error,
-    StackTrace stackTrace,
-  ) {
-    this.error(
-      'Provider ${context.provider.name ?? context.provider.runtimeType} failed',
-      error,
-      stackTrace,
-    );
+  void providerDidFail(ProviderObserverContext context, Object error, StackTrace stackTrace) {
+    this.error('Provider ${context.provider.name ?? context.provider.runtimeType} failed', error, stackTrace);
   }
 }
 
 final appLogger = AppLogger();
+
+/// A short sentence for the user, never raw exception text. Server functions
+/// raise readable messages, so those are shown as they are.
+String friendlyError(Object error) {
+  // Network failures surface as SocketException, or as the http package's
+  // ClientException (not a direct dependency, so matched by name).
+  final text = error.toString();
+  if (error is SocketException ||
+      error is TimeoutException ||
+      error is AuthRetryableFetchException ||
+      text.startsWith('ClientException') ||
+      text.contains('SocketException') ||
+      text.contains('Failed host lookup')) {
+    return 'No internet connection. Please try again.';
+  }
+  if (error is PostgrestException) {
+    if (error.message.contains('incoming_request_exists')) return 'They already sent you a request.';
+    return error.message;
+  }
+  if (error is StorageException) return error.message;
+  if (error is AuthException) return error.message;
+  return 'Something went wrong. Please try again.';
+}

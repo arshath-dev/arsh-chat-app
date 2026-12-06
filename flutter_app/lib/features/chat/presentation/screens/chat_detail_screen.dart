@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/database_provider.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/storage/app_database.dart';
@@ -25,6 +26,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
   final _scrollController = ScrollController();
   bool _loadingOlder = false;
   bool _hasMoreOlder = true;
+  DateTime? _olderFailedAt;
   final _memberSyncTried = <String>{}; // sender ids we already fetched names for
   bool _memberSyncRunning = false;
 
@@ -61,13 +63,17 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
 
   Future<void> _onScroll() async {
     if (_loadingOlder || !_hasMoreOlder) return;
+    final failedAt = _olderFailedAt;
+    if (failedAt != null && DateTime.now().difference(failedAt) < const Duration(seconds: 3)) return;
     final pos = _scrollController.position;
     // The list is reversed, so maxScrollExtent is the oldest end.
     if (pos.pixels < pos.maxScrollExtent - 300) return;
     _loadingOlder = true;
-    final more = await ref.read(chatRepositoryProvider).loadOlderMessages(widget.chatId);
+    final result = await ref.read(chatRepositoryProvider).loadOlderMessages(widget.chatId);
     _loadingOlder = false;
-    if (mounted) setState(() => _hasMoreOlder = more);
+    // null: the request failed (e.g. offline); scrolling up again retries.
+    _olderFailedAt = result == null ? DateTime.now() : null;
+    if (mounted && result != null) setState(() => _hasMoreOlder = result);
   }
 
   void _send({List<String> filePaths = const []}) {
@@ -212,7 +218,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, st) => Center(child: Text('Error: $err')),
+              error: (err, st) => Center(child: Text(friendlyError(err), textAlign: TextAlign.center)),
             ),
           ),
           SafeArea(

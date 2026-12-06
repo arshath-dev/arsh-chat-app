@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/logging/app_logger.dart';
 import '../../../../core/providers/current_user_provider.dart';
 import '../../../../shared/models/profile.dart';
 import '../../../../shared/widgets/user_avatar.dart';
@@ -47,7 +48,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           );
       if (mounted) _snack('Profile saved');
     } catch (e) {
-      if (mounted) _snack('Could not save: $e');
+      if (mounted) _snack('Could not save. ${friendlyError(e)}');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -63,7 +64,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await repo.updateProfile(avatarPath: path);
       if (mounted) _snack('Photo updated');
     } catch (e) {
-      if (mounted) _snack('Could not upload photo: $e');
+      if (mounted) _snack('Could not upload photo. ${friendlyError(e)}');
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
