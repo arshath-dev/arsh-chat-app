@@ -1,30 +1,43 @@
 import 'dart:io';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:uuid/uuid.dart';
 import 'package:drift/drift.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 import 'package:rxdart/rxdart.dart';
-import '../../../../core/storage/app_database.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 import '../../../../core/logging/app_logger.dart';
+import '../../../../core/storage/app_database.dart';
 import '../../domain/repositories/chat_repository.dart';
 import '../datasources/upload_transport.dart';
+import '../local_message_store.dart';
 
 class ChatRepositoryImpl implements ChatRepository {
   final SupabaseClient _client;
   final AppDatabase _db;
+  final String _myUserId;
+  final LocalMessageStore _store;
   final _uuid = const Uuid();
 
-  ChatRepositoryImpl(this._client, this._db);
+  static const _pageSize = 50;
+
+  ChatRepositoryImpl(this._client, this._db, this._myUserId)
+      : _store = LocalMessageStore(_db, _myUserId);
 
   @override
   Stream<List<LocalConversation>> watchConversations() {
     return (_db.select(_db.localConversations)
-      ..orderBy([
-        (t) => OrderingTerm(expression: t.isPinned, mode: OrderingMode.desc),
-        (t) => OrderingTerm(expression: t.lastActivityAt, mode: OrderingMode.desc),
-      ]))
-    .watch();
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.isPinned, mode: OrderingMode.desc),
+            (t) => OrderingTerm(expression: t.lastActivityAt, mode: OrderingMode.desc),
+          ]))
+        .watch();
+  }
+
+  @override
+  Stream<LocalConversation?> watchConversation(String conversationId) {
+    return (_db.select(_db.localConversations)
+          ..where((t) => t.id.equals(conversationId)))
+        .watchSingleOrNull();
   }
 
   @override
@@ -37,242 +50,266 @@ class ChatRepositoryImpl implements ChatRepository {
       ]);
 
     return messageQuery.watch().switchMap((messages) {
-      if (messages.isEmpty) return Stream.value([]);
-      
+      if (messages.isEmpty) return Stream.value(<ChatMessage>[]);
+
       final messageIds = messages.map((m) => m.localId).toList();
-      
       final attachmentsQuery = _db.select(_db.localMessageAttachments)
         ..where((t) => t.localMessageId.isIn(messageIds))
-        ..orderBy([(t) => OrderingTerm(expression: t.sortOrder, mode: OrderingMode.asc)]);
-        
+        ..orderBy([(t) => OrderingTerm(expression: t.sortOrder)]);
+
       return attachmentsQuery.watch().map((attachments) {
-        final attachmentsByMessage = <String, List<LocalMessageAttachment>>{};
-        for (var a in attachments) {
-          attachmentsByMessage.putIfAbsent(a.localMessageId, () => []).add(a);
+        final byMessage = <String, List<LocalMessageAttachment>>{};
+        for (final a in attachments) {
+          byMessage.putIfAbsent(a.localMessageId, () => []).add(a);
         }
-        return messages.map((m) => ChatMessage(m, attachmentsByMessage[m.localId] ?? [])).toList();
+        return messages
+            .map((m) => ChatMessage(m, byMessage[m.localId] ?? const []))
+            .toList();
       });
     });
+  }
+
+  static String _kindForMime(String mime) {
+    if (mime.startsWith('image/')) return 'image';
+    if (mime.startsWith('video/')) return 'video';
+    if (mime.startsWith('audio/')) return 'audio';
+    return 'document';
   }
 
   @override
   Future<void> sendMessage({
     required String conversationId,
     required String text,
-    String messageType = 'text',
     List<String> filePaths = const [],
+    String? clientMessageId,
   }) async {
-    final clientMessageId = _uuid.v4();
-    final currentUserId = _client.auth.currentUser!.id;
+    final cmid = clientMessageId ?? _uuid.v4();
 
-    // 1. Optimistic Message
-    final optimisticMsg = LocalMessagesCompanion.insert(
-      localId: clientMessageId,
-      clientMessageId: clientMessageId,
-      conversationId: conversationId,
-      senderId: currentUserId,
-      messageType: messageType,
-      textContent: Value(text),
-      createdAt: DateTime.now(),
-      deliveryStatus: filePaths.isEmpty ? 'sending' : 'uploading',
-      isOptimistic: const Value(true),
-    );
-    await _db.into(_db.localMessages).insert(optimisticMsg);
+    // Message type follows the first attachment (server enum: text, image,
+    // video, audio, document, ...).
+    var messageType = 'text';
+    if (filePaths.isNotEmpty) {
+      messageType = _kindForMime(lookupMimeType(filePaths.first) ?? '');
+    }
 
-    List<String> intentIds = [];
-    
-    // 2. Process Files
-    for (var path in filePaths) {
+    // 1. Optimistic message (shown immediately)
+    await _db.into(_db.localMessages).insertOnConflictUpdate(
+          LocalMessagesCompanion.insert(
+            localId: cmid,
+            clientMessageId: cmid,
+            conversationId: conversationId,
+            senderId: _myUserId,
+            messageType: messageType,
+            textContent: Value(text.isEmpty ? null : text),
+            createdAt: DateTime.now(),
+            deliveryStatus: filePaths.isEmpty ? 'sending' : 'uploading',
+            isOptimistic: const Value(true),
+            failureCode: const Value(null),
+          ),
+        );
+
+    final intentIds = <String>[];
+
+    // 2. Upload each file through an upload intent
+    for (var i = 0; i < filePaths.length; i++) {
+      final path = filePaths[i];
       final file = File(path);
       if (!await file.exists()) continue;
-      
+
       final size = await file.length();
       final filename = p.basename(path);
       final mime = lookupMimeType(path) ?? 'application/octet-stream';
-      String kind = 'document';
-      if (mime.startsWith('image/')) kind = 'image';
-      else if (mime.startsWith('video/')) kind = 'video';
-      else if (mime.startsWith('audio/')) kind = 'audio';
-
+      final kind = _kindForMime(mime);
       final localAttachmentId = _uuid.v4();
 
-      // Optimistic Attachment
       await _db.into(_db.localMessageAttachments).insert(
-        LocalMessageAttachmentsCompanion.insert(
-          localId: localAttachmentId,
-          localMessageId: clientMessageId,
-          conversationId: conversationId,
-          attachmentKind: kind,
-          localFilePath: Value(path),
-          mimeType: Value(mime),
-          originalFilename: Value(filename),
-          fileSize: Value(size),
-          uploadStatus: const Value('preparing'),
-        )
-      );
+            LocalMessageAttachmentsCompanion.insert(
+              localId: localAttachmentId,
+              localMessageId: cmid,
+              conversationId: conversationId,
+              attachmentKind: kind,
+              localFilePath: Value(path),
+              mimeType: Value(mime),
+              originalFilename: Value(filename),
+              fileSize: Value(size),
+              sortOrder: Value(i + 1),
+              uploadStatus: const Value('preparing'),
+            ),
+          );
 
       try {
-        // Create Intent
-        final intentResponse = await _client.rpc('create_attachment_upload_intent', params: {
+        final intent = await _client.rpc('create_attachment_upload_intent', params: {
           'p_conversation_id': conversationId,
-          'p_client_message_id': clientMessageId,
+          'p_client_message_id': cmid,
           'p_attachment_kind': kind,
           'p_original_filename': filename,
           'p_declared_mime_type': mime,
           'p_declared_size': size,
-        });
-        
-        final intentId = intentResponse['id'] as String;
-        final storagePath = intentResponse['storage_path'] as String;
+        }) as Map<String, dynamic>;
+
+        final intentId = intent['id'] as String;
+        final storagePath = intent['storage_path'] as String;
         intentIds.add(intentId);
 
-        // Update local to uploading
-        await (_db.update(_db.localMessageAttachments)..where((t) => t.localId.equals(localAttachmentId))).write(
-          LocalMessageAttachmentsCompanion(
-            uploadIntentId: Value(intentId),
-            storagePath: Value(storagePath),
-            uploadStatus: const Value('uploading'),
-          )
-        );
+        await (_db.update(_db.localMessageAttachments)
+              ..where((t) => t.localId.equals(localAttachmentId)))
+            .write(LocalMessageAttachmentsCompanion(
+          uploadIntentId: Value(intentId),
+          storagePath: Value(storagePath),
+          uploadStatus: const Value('uploading'),
+        ));
 
-        // Upload to Storage
-        final transport = size > 6 * 1024 * 1024 
-            ? TusUploadTransport(_client) 
+        final transport = size > 6 * 1024 * 1024
+            ? TusUploadTransport(_client)
             : StandardUploadTransport(_client);
-
-        final uploadResult = await transport.upload(
+        final result = await transport.upload(
           request: UploadRequest(
-            bucket: 'chat-media', 
-            path: storagePath, 
-            file: file, 
-            mimeType: mime
-          )
+            bucket: 'chat-media',
+            path: storagePath,
+            file: file,
+            mimeType: mime,
+          ),
         );
+        if (!result.isSuccess) throw Exception('Upload failed: ${result.error}');
 
-        if (!uploadResult.isSuccess) {
-          throw Exception("Upload failed: ${uploadResult.error}");
-        }
-
-        // Mark complete
-        await _client.rpc('mark_attachment_upload_complete', params: {
-          'p_intent_id': intentId
-        });
-
+        await _client.rpc('mark_attachment_upload_complete', params: {'p_intent_id': intentId});
+        await (_db.update(_db.localMessageAttachments)
+              ..where((t) => t.localId.equals(localAttachmentId)))
+            .write(const LocalMessageAttachmentsCompanion(
+          uploadStatus: Value('uploaded'),
+          uploadProgress: Value(1.0),
+        ));
       } catch (e, st) {
-        appLogger.error('Failed uploading attachment $path', e, st);
-        // Mark failed
-        await (_db.update(_db.localMessageAttachments)..where((t) => t.localId.equals(localAttachmentId))).write(
-          const LocalMessageAttachmentsCompanion(
-            uploadStatus: Value('failed'),
-            failureCode: Value('upload_error'),
-          )
-        );
-        // Mark msg failed
-        await (_db.update(_db.localMessages)..where((t) => t.localId.equals(clientMessageId))).write(
-          const LocalMessagesCompanion(
-            deliveryStatus: Value('failed'),
-            failureCode: Value('attachment_upload_error'),
-          )
-        );
-        return; // Abort send_message
+        appLogger.error('Failed uploading attachment', e, st);
+        await (_db.update(_db.localMessageAttachments)
+              ..where((t) => t.localId.equals(localAttachmentId)))
+            .write(const LocalMessageAttachmentsCompanion(
+          uploadStatus: Value('failed'),
+          failureCode: Value('upload_error'),
+        ));
+        await _markFailed(cmid, 'attachment_upload_error');
+        return;
       }
     }
 
-    // 3. Finalize Message
+    // 3. Finalize the message on the server
     try {
-      final response = await _client.rpc('send_message', params: {
+      final row = await _client.rpc('send_message', params: {
         'p_conversation_id': conversationId,
-        'p_client_message_id': clientMessageId,
+        'p_client_message_id': cmid,
         'p_message_type': messageType,
-        'p_text_content': text,
-        'p_metadata': '{}',
+        'p_text_content': text.isEmpty ? null : text,
+        'p_metadata': <String, dynamic>{},
         'p_attachment_intent_ids': intentIds.isEmpty ? null : intentIds,
-      });
+      }) as Map<String, dynamic>;
 
-      if (response != null) {
-        await _db.into(_db.localMessages).insert(
-          LocalMessagesCompanion.insert(
-            localId: response['id'] as String,
-            serverId: Value(response['id'] as String),
-            clientMessageId: response['client_message_id'] as String,
-            conversationId: response['conversation_id'] as String,
-            senderId: response['sender_id'] as String,
-            messageType: response['message_type'] as String,
-            textContent: Value(response['text_content'] as String?),
-            createdAt: DateTime.parse(response['created_at']),
-            deliveryStatus: 'sent',
-            isOptimistic: const Value(false),
-          ),
-          mode: InsertMode.insertOrReplace,
-        );
-        
-        if (clientMessageId != response['id']) {
-           await (_db.delete(_db.localMessages)..where((t) => t.localId.equals(clientMessageId))).go();
-        }
-      }
+      await _store.upsertMessages([row]);
+      if (intentIds.isNotEmpty) await fetchAttachments([row['id'] as String]);
     } catch (e, st) {
       appLogger.error('Failed to finalize send_message', e, st);
-      await (_db.update(_db.localMessages)..where((t) => t.localId.equals(clientMessageId))).write(
-        const LocalMessagesCompanion(
-          deliveryStatus: Value('failed'),
-          failureCode: Value('rpc_error'),
-        ),
-      );
+      await _markFailed(cmid, 'rpc_error');
     }
+  }
+
+  Future<void> _markFailed(String localId, String code) {
+    return (_db.update(_db.localMessages)..where((t) => t.localId.equals(localId)))
+        .write(LocalMessagesCompanion(
+      deliveryStatus: const Value('failed'),
+      failureCode: Value(code),
+    ));
   }
 
   @override
   Future<void> retryMessage(String localMessageId) async {
-    // Retry logic needs to handle resuming uploads for intents that failed, etc.
-    // For simplicity, we can just reset and retry send_message if attachments were already uploaded,
-    // or re-trigger the whole process.
-    // Full robust retry is complex (must check intent status via RPC).
+    final msg = await (_db.select(_db.localMessages)
+          ..where((t) => t.localId.equals(localMessageId)))
+        .getSingleOrNull();
+    if (msg == null || !msg.isOptimistic) return;
+
+    final attachments = await (_db.select(_db.localMessageAttachments)
+          ..where((t) => t.localMessageId.equals(localMessageId))
+          ..orderBy([(t) => OrderingTerm(expression: t.sortOrder)]))
+        .get();
+    final paths = attachments
+        .map((a) => a.localFilePath)
+        .whereType<String>()
+        .toList();
+
+    // Start over with the same client_message_id: send_message is idempotent
+    // on it, so a send that actually reached the server is not duplicated.
+    await (_db.delete(_db.localMessageAttachments)
+          ..where((t) => t.localMessageId.equals(localMessageId)))
+        .go();
+    await sendMessage(
+      conversationId: msg.conversationId,
+      text: msg.textContent ?? '',
+      filePaths: paths,
+      clientMessageId: msg.clientMessageId,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchPage(String conversationId, DateTime? before) async {
+    final response = await _client.rpc('get_messages', params: {
+      'p_conversation_id': conversationId,
+      'p_cursor': before?.toUtc().toIso8601String(),
+      'p_limit': _pageSize,
+    });
+    final rows = (response as List).cast<Map<String, dynamic>>();
+    await _store.upsertMessages(rows);
+    await fetchAttachments([
+      for (final r in rows)
+        if (r['message_type'] != 'text') r['id'] as String,
+    ]);
+    return rows;
   }
 
   @override
-  Future<void> loadOlderMessages(String conversationId) async {
-    final oldestMsg = await (_db.select(_db.localMessages)
-      ..where((t) => t.conversationId.equals(conversationId) & t.isOptimistic.equals(false))
-      ..orderBy([(t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.asc)])
-      ..limit(1))
-    .getSingleOrNull();
-
-    String? cursorStr;
-    if (oldestMsg != null) {
-      cursorStr = oldestMsg.createdAt.toIso8601String();
-    }
-
+  Future<void> syncLatestMessages(String conversationId) async {
     try {
-      final response = await _client.rpc('get_messages', params: {
-        'p_conversation_id': conversationId,
-        'p_cursor': cursorStr,
-        'p_limit': 50,
-      });
+      await _fetchPage(conversationId, null);
+    } catch (e, st) {
+      appLogger.error('Failed to sync latest messages', e, st);
+    }
+  }
 
-      if (response != null) {
-        final messages = (response as List).map((row) => LocalMessagesCompanion.insert(
-          localId: row['id'] as String,
-          serverId: Value(row['id'] as String),
-          clientMessageId: row['client_message_id'] as String,
-          conversationId: row['conversation_id'] as String,
-          senderId: row['sender_id'] as String,
-          messageType: row['message_type'] as String,
-          textContent: Value(row['text_content'] as String?),
-          createdAt: DateTime.parse(row['created_at']),
-          deliveryStatus: 'delivered',
-          isOptimistic: const Value(false),
-        )).toList();
-
-        await _db.batch((batch) {
-          batch.insertAll(
-            _db.localMessages, 
-            messages, 
-            mode: InsertMode.insertOrReplace
-          );
-        });
-      }
+  @override
+  Future<bool> loadOlderMessages(String conversationId) async {
+    final oldest = await (_db.select(_db.localMessages)
+          ..where((t) => t.conversationId.equals(conversationId) & t.isOptimistic.equals(false))
+          ..orderBy([(t) => OrderingTerm(expression: t.createdAt)])
+          ..limit(1))
+        .getSingleOrNull();
+    try {
+      final rows = await _fetchPage(conversationId, oldest?.createdAt);
+      return rows.length >= _pageSize;
     } catch (e, st) {
       appLogger.error('Failed to load older messages', e, st);
+      return false;
+    }
+  }
+
+  @override
+  Future<void> fetchAttachments(List<String> messageIds) async {
+    if (messageIds.isEmpty) return;
+    try {
+      final rows = await _client
+          .from('message_attachments')
+          .select()
+          .inFilter('message_id', messageIds);
+      await _store.upsertAttachments(rows.cast<Map<String, dynamic>>());
+    } catch (e, st) {
+      appLogger.error('Failed to fetch attachments', e, st);
+    }
+  }
+
+  @override
+  Future<void> markConversationRead(String conversationId) async {
+    try {
+      await _client.rpc('mark_conversation_read', params: {'p_conversation_id': conversationId});
+      await (_db.update(_db.localConversations)..where((t) => t.id.equals(conversationId)))
+          .write(const LocalConversationsCompanion(unreadCount: Value(0)));
+    } catch (e, st) {
+      appLogger.error('Failed to mark conversation read', e, st);
     }
   }
 }

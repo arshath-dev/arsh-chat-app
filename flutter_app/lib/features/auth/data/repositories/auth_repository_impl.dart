@@ -21,6 +21,7 @@ class AuthRepositoryImpl implements AuthRepository {
       _mapAuthExceptionToFailure(e);
     } catch (e, st) {
       appLogger.error('Unknown error sending OTP', e, st);
+      if (e.toString().contains('SocketException') || e.toString().contains('ClientException')) throw NetworkFailure();
       throw UnknownAuthFailure(e);
     }
   }
@@ -49,7 +50,11 @@ class AuthRepositoryImpl implements AuthRepository {
 
   void _mapAuthExceptionToFailure(AuthException e) {
     final msg = e.message.toLowerCase();
-    
+
+    if (e.code == 'phone_provider_disabled' || msg.contains('unsupported phone provider')) {
+      throw PhoneLoginDisabledFailure();
+    }
+
     if (e.statusCode == '429' || msg.contains('rate limit')) {
       throw RateLimitedFailure();
     }
@@ -70,7 +75,7 @@ class AuthRepositoryImpl implements AuthRepository {
       throw SmsDeliveryFailure();
     }
 
-    if (msg.contains('network') || msg.contains('timeout')) {
+    if (msg.contains('network') || msg.contains('timeout') || msg.contains('socket')) {
       throw NetworkFailure();
     }
 

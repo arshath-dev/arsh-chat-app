@@ -14,6 +14,9 @@ class SmsDeliveryFailure extends AuthFailure {}
 
 class NetworkFailure extends AuthFailure {}
 
+/// Phone sign-in is switched off in the Supabase project (Auth > Providers > Phone).
+class PhoneLoginDisabledFailure extends AuthFailure {}
+
 class UnknownAuthFailure extends AuthFailure {
   final Object? error;
   const UnknownAuthFailure([this.error]);

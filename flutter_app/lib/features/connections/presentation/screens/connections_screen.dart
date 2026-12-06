@@ -1,123 +1,162 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/router/app_routes.dart';
+import '../../../../shared/widgets/user_avatar.dart';
+import '../../data/repositories/connections_repository.dart';
 import '../providers/connections_providers.dart';
 
 class ConnectionsScreen extends ConsumerWidget {
   const ConnectionsScreen({super.key});
 
+  Future<void> _run(BuildContext context, Future<void> Function() action, {String? done}) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await action();
+      if (done != null) messenger.showSnackBar(SnackBar(content: Text(done)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Something went wrong: ${_short(e)}')));
+    }
+  }
+
+  static String _short(Object e) {
+    final s = e.toString();
+    return s.length > 120 ? '${s.substring(0, 120)}…' : s;
+  }
+
+  Future<void> _openChat(BuildContext context, WidgetRef ref, String userId) async {
+    try {
+      final chatId = await ref.read(connectionsRepositoryProvider).getOrCreateDirectConversation(userId);
+      if (context.mounted) ChatDetailRoute(chatId: chatId).go(context);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not open chat: ${_short(e)}')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final incomingAsync = ref.watch(incomingRequestsProvider);
-    final acceptedAsync = ref.watch(acceptedConnectionsProvider);
+    final repo = ref.read(connectionsRepositoryProvider);
+    final incoming = ref.watch(incomingRequestsProvider);
+    final outgoing = ref.watch(outgoingRequestsProvider);
+    final accepted = ref.watch(acceptedConnectionsProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Connections'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.person_add),
-            onPressed: () {
-              const DiscoverRoute().push(context);
-            },
-          )
+            tooltip: 'Find people',
+            icon: const Icon(Icons.person_add_alt_1),
+            onPressed: () => const DiscoverRoute().go(context),
+          ),
         ],
       ),
-      body: CustomScrollView(
-        slivers: [
-          _buildSectionHeader('Incoming Requests'),
-          incomingAsync.when(
-            data: (requests) {
-              if (requests.isEmpty) {
-                return const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(16.0),
-                    child: Text('No pending requests.'),
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(connectionsSyncServiceProvider).refresh(),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            ..._section(
+              context,
+              title: 'Requests',
+              value: incoming,
+              hideWhenEmpty: true,
+              itemBuilder: (e) => ListTile(
+                leading: UserAvatar(avatarPath: e.profile?.avatarPath, name: e.name),
+                title: Text(e.name),
+                subtitle: e.username == null ? null : Text('@${e.username} wants to connect'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    tooltip: 'Accept',
+                    icon: const Icon(Icons.check_circle, color: Colors.green),
+                    onPressed: () => _run(context, () => repo.acceptRequest(e.id), done: 'You are now connected with ${e.name}'),
                   ),
-                );
-              }
-              return SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final req = requests[index];
-                    return ListTile(
-                      title: Text('User ${req.requesterId}'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.check, color: Colors.green),
-                            onPressed: () {
-                              ref.read(connectionsRepositoryProvider).acceptRequest(req.id);
-                            },
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close, color: Colors.red),
-                            onPressed: () {
-                              ref.read(connectionsRepositoryProvider).rejectRequest(req.id);
-                            },
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  childCount: requests.length,
-                ),
-              );
-            },
-            loading: () => const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator())),
-            error: (err, st) => SliverToBoxAdapter(child: Text('Error: $err')),
-          ),
-          
-          _buildSectionHeader('My Connections'),
-          acceptedAsync.when(
-            data: (connections) {
-              if (connections.isEmpty) {
-                return const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.all(16.0),
-                    child: Text('No connections yet. Tap the + icon to discover people!'),
+                  IconButton(
+                    tooltip: 'Decline',
+                    icon: const Icon(Icons.cancel_outlined),
+                    onPressed: () => _run(context, () => repo.rejectRequest(e.id)),
                   ),
-                );
-              }
-              return SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final conn = connections[index];
-                    return ListTile(
-                      title: Text('User ${conn.otherUserId}'),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.message),
-                        onPressed: () async {
-                          final chatId = await ref.read(connectionsRepositoryProvider).getOrCreateDirectConversation(conn.otherUserId);
-                          if (context.mounted) {
-                            ChatDetailRoute(chatId: chatId).push(context);
-                          }
-                        },
-                      ),
-                    );
-                  },
-                  childCount: connections.length,
+                ]),
+              ),
+            ),
+            ..._section(
+              context,
+              title: 'Sent requests',
+              value: outgoing,
+              hideWhenEmpty: true,
+              itemBuilder: (e) => ListTile(
+                leading: UserAvatar(avatarPath: e.profile?.avatarPath, name: e.name),
+                title: Text(e.name),
+                subtitle: const Text('Pending'),
+                trailing: TextButton(
+                  onPressed: () => _run(context, () => repo.cancelRequest(e.id)),
+                  child: const Text('Cancel'),
                 ),
-              );
-            },
-            loading: () => const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator())),
-            error: (err, st) => SliverToBoxAdapter(child: Text('Error: $err')),
-          ),
-        ],
+              ),
+            ),
+            ..._section(
+              context,
+              title: 'My connections',
+              value: accepted,
+              emptyText: 'No connections yet. Tap the add-person icon to find people.',
+              itemBuilder: (e) => ListTile(
+                leading: UserAvatar(avatarPath: e.profile?.avatarPath, name: e.name),
+                title: Text(e.name),
+                subtitle: e.username == null ? null : Text('@${e.username}'),
+                onTap: () => _openChat(context, ref, e.userId),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (v) {
+                    if (v == 'message') _openChat(context, ref, e.userId);
+                    if (v == 'remove') _run(context, () => repo.removeConnection(e.id), done: 'Connection removed');
+                    if (v == 'block') _run(context, () => repo.blockUser(e.userId), done: '${e.name} blocked');
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'message', child: Text('Message')),
+                    PopupMenuItem(value: 'remove', child: Text('Remove connection')),
+                    PopupMenuItem(value: 'block', child: Text('Block')),
+                  ],
+                ),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildSectionHeader(String title) {
-    return SliverToBoxAdapter(
+  List<Widget> _section(
+    BuildContext context, {
+    required String title,
+    required AsyncValue<List<SocialEntry>> value,
+    required Widget Function(SocialEntry) itemBuilder,
+    String emptyText = '',
+    bool hideWhenEmpty = false,
+  }) {
+    final list = value.value;
+    if (hideWhenEmpty && (list == null || list.isEmpty)) return const [];
+    final header = SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
         child: Text(
-          title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          list == null || list.isEmpty ? title : '$title (${list.length})',
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
         ),
       ),
     );
+    if (value.hasError && list == null) {
+      return [header, SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(16), child: Text('Error: ${value.error}')))];
+    }
+    if (list == null) {
+      return [header, const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())))];
+    }
+    if (list.isEmpty) {
+      return [header, SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(16), child: Text(emptyText)))];
+    }
+    return [
+      header,
+      SliverList.builder(itemCount: list.length, itemBuilder: (_, i) => itemBuilder(list[i])),
+    ];
   }
 }

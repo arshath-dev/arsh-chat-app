@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+/// Stories are planned for the next round; these keep the tab and route alive.
 class StoriesScreen extends StatelessWidget {
   const StoriesScreen({super.key});
 
@@ -7,7 +8,16 @@ class StoriesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Stories')),
-      body: const Center(child: Text('Stories Screen')),
+      body: const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.auto_awesome_outlined, size: 64),
+            SizedBox(height: 12),
+            Text('Stories are coming soon', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      ),
     );
   }
 }
@@ -17,46 +27,5 @@ class StoryDetailScreen extends StatelessWidget {
   const StoryDetailScreen({super.key, required this.storyId});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text('Story $storyId')),
-      body: Center(child: Text('Story Detail Screen: $storyId')),
-    );
-  }
-}
-
-class ConnectionsScreen extends StatelessWidget {
-  const ConnectionsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Connections')),
-      body: const Center(child: Text('Connections Screen')),
-    );
-  }
-}
-
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: const Center(child: Text('Settings Screen')),
-    );
-  }
-}
-
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
-      body: const Center(child: Text('Profile Screen')),
-    );
-  }
+  Widget build(BuildContext context) => const StoriesScreen();
 }

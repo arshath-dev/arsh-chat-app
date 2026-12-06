@@ -7,7 +7,9 @@ import '../../features/chat/presentation/screens/chat_detail_screen.dart';
 import '../../features/connections/presentation/screens/connections_screen.dart';
 import '../../features/connections/presentation/screens/discover_screen.dart';
 import '../../shared/widgets/app_shell.dart';
-import '../../features/shared_screens.dart' hide ConnectionsScreen;
+import '../../features/shared_screens.dart';
+import '../../features/profile/presentation/screens/profile_screen.dart';
+import '../../features/settings/settings_screen.dart';
 
 part 'app_routes.g.dart';
 

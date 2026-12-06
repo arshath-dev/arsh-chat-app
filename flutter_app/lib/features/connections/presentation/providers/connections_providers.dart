@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/providers/supabase_providers.dart';
 import '../../../../core/providers/database_provider.dart';
-import '../../data/repositories/connections_repository.dart';
+import '../../../../core/providers/supabase_providers.dart';
 import '../../data/datasources/connections_sync_service.dart';
+import '../../data/repositories/connections_repository.dart';
 
 final connectionsRepositoryProvider = Provider<ConnectionsRepository>((ref) {
   return ConnectionsRepository(
@@ -12,35 +12,34 @@ final connectionsRepositoryProvider = Provider<ConnectionsRepository>((ref) {
 });
 
 final connectionsSyncServiceProvider = Provider<ConnectionsSyncService>((ref) {
-  final client = ref.watch(supabaseClientProvider);
-  final db = ref.watch(databaseProvider);
-  final userId = client.auth.currentUser?.id;
-  
-  if (userId == null) {
-    throw Exception('Cannot initialize ConnectionsSyncService without user ID');
-  }
-
-  final service = ConnectionsSyncService(client, db, userId);
-  service.startSync();
-
-  ref.onDispose(() {
-    service.dispose();
-  });
-  
+  final userId = ref.watch(currentUserIdProvider);
+  if (userId == null) throw StateError('Not signed in');
+  final service = ConnectionsSyncService(
+    ref.watch(supabaseClientProvider),
+    ref.watch(databaseProvider),
+    userId,
+  );
+  service.start();
+  ref.onDispose(service.dispose);
   return service;
 });
 
-final incomingRequestsProvider = StreamProvider((ref) {
-  ref.watch(connectionsSyncServiceProvider); // keep alive
-  return ref.watch(connectionsRepositoryProvider).watchIncomingRequests();
+final incomingRequestsProvider = StreamProvider<List<SocialEntry>>((ref) {
+  ref.watch(connectionsSyncServiceProvider);
+  return ref.watch(connectionsRepositoryProvider).watchRequests(direction: 'incoming');
 });
 
-final acceptedConnectionsProvider = StreamProvider((ref) {
+final outgoingRequestsProvider = StreamProvider<List<SocialEntry>>((ref) {
+  ref.watch(connectionsSyncServiceProvider);
+  return ref.watch(connectionsRepositoryProvider).watchRequests(direction: 'outgoing');
+});
+
+final acceptedConnectionsProvider = StreamProvider<List<SocialEntry>>((ref) {
   ref.watch(connectionsSyncServiceProvider);
   return ref.watch(connectionsRepositoryProvider).watchAcceptedConnections();
 });
 
-final blockedUsersProvider = StreamProvider((ref) {
+final blockedUsersProvider = StreamProvider<List<SocialEntry>>((ref) {
   ref.watch(connectionsSyncServiceProvider);
   return ref.watch(connectionsRepositoryProvider).watchBlockedUsers();
 });

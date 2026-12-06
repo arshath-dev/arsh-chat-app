@@ -8,16 +8,27 @@ class ChatMessage {
 
 abstract class ChatRepository {
   Stream<List<LocalConversation>> watchConversations();
+  Stream<LocalConversation?> watchConversation(String conversationId);
   Stream<List<ChatMessage>> watchMessages(String conversationId);
-  
+
   Future<void> sendMessage({
     required String conversationId,
     required String text,
-    String messageType = 'text',
     List<String> filePaths = const [],
+    String? clientMessageId,
   });
-  
+
   Future<void> retryMessage(String localMessageId);
-  
-  Future<void> loadOlderMessages(String conversationId);
+
+  /// Fetches the newest page from the server (called when a chat opens).
+  Future<void> syncLatestMessages(String conversationId);
+
+  /// Fetches the page before the oldest message we have.
+  /// Returns false when there is nothing older.
+  Future<bool> loadOlderMessages(String conversationId);
+
+  /// Pulls attachment rows for the given server message ids.
+  Future<void> fetchAttachments(List<String> messageIds);
+
+  Future<void> markConversationRead(String conversationId);
 }

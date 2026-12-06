@@ -5,7 +5,6 @@ class SecureStorageService {
 
   // Keys
   static const String _keyInstallationId = 'installation_id';
-  static const String _keyAppLockConfig = 'app_lock_config';
   static const String _keyLastUserId = 'last_user_id';
 
   Future<void> saveInstallationId(String id) async {

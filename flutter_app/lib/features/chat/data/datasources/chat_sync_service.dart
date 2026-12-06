@@ -1,138 +1,162 @@
 import 'dart:async';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:drift/drift.dart';
-import '../../../../core/storage/app_database.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/logging/app_logger.dart';
+import '../../../../core/storage/app_database.dart';
+import '../local_message_store.dart';
 
+/// Keeps the local conversation list and open chats in sync with Supabase.
+///
+/// Uses Realtime "Postgres Changes"; the server applies RLS, so each user only
+/// receives rows from conversations they belong to.
 class ChatSyncService {
   final SupabaseClient _client;
   final AppDatabase _db;
   final String _userId;
-  
-  RealtimeChannel? _userChannel;
-  final Map<String, RealtimeChannel> _activeConversationChannels = {};
+  final LocalMessageStore _store;
 
-  ChatSyncService(this._client, this._db, this._userId);
+  RealtimeChannel? _listChannel;
+  final Map<String, RealtimeChannel> _conversationChannels = {};
+  Timer? _refreshDebounce;
+  bool _disposed = false;
 
-  Future<void> startInitialSync() async {
-    // 1. Start user-level private channel (new conversations, removed from group, etc.)
-    _startUserChannel();
+  ChatSyncService(this._client, this._db, this._userId)
+      : _store = LocalMessageStore(_db, _userId);
 
-    // 2. Fetch initial conversation list snapshot via RPC
+  Future<void> start() async {
+    _listChannel = _client
+        .channel('chat-list:$_userId')
+        // Any conversation row we can see changed (new last message, title...).
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'conversations',
+          callback: (_) => _scheduleRefresh(),
+        )
+        // Our memberships changed (added to a chat, muted, archived...).
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'conversation_members',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'user_id',
+            value: _userId,
+          ),
+          callback: (_) => _scheduleRefresh(),
+        )
+        .subscribe((status, [error]) {
+      if (status == RealtimeSubscribeStatus.subscribed) {
+        // Catch anything that happened before the subscription was live.
+        _scheduleRefresh();
+      } else if (error != null) {
+        appLogger.error('Chat list realtime error', error);
+      }
+    });
+
+    await refreshConversations();
+  }
+
+  void _scheduleRefresh() {
+    _refreshDebounce?.cancel();
+    _refreshDebounce = Timer(const Duration(milliseconds: 300), refreshConversations);
+  }
+
+  /// Replaces the local conversation list with the server snapshot.
+  Future<void> refreshConversations() async {
+    if (_disposed) return;
     try {
       final response = await _client.rpc('get_conversation_list');
-      if (response != null) {
-        final convos = (response as List).map((row) => LocalConversationsCompanion.insert(
-          id: row['id'] as String,
-          conversationType: row['conversation_type'] as String,
-          displayName: Value(row['display_name'] as String?),
-          avatarPath: Value(row['avatar_path'] as String?),
-          lastMessageId: Value(row['last_message_id'] as String?),
-          lastMessagePreview: Value(row['last_message_preview'] as String?),
-          lastActivityAt: Value(row['last_activity_at'] != null ? DateTime.parse(row['last_activity_at']) : null),
-          unreadCount: Value(row['unread_count'] as int? ?? 0),
-          isMuted: Value(row['is_muted'] as bool? ?? false),
-          isArchived: Value(row['is_archived'] as bool? ?? false),
-          isPinned: Value(row['is_pinned'] as bool? ?? false),
-          membershipStatus: Value(row['membership_status'] as String?),
-          serverUpdatedAt: Value(row['server_updated_at'] != null ? DateTime.parse(row['server_updated_at']) : null),
-        )).toList();
+      final rows = (response as List).cast<Map<String, dynamic>>();
+      DateTime? date(dynamic v) => v == null ? null : DateTime.parse(v as String).toLocal();
 
-        // 3. Upsert snapshot into Drift
-        await _db.batch((batch) {
-          batch.insertAll(
-            _db.localConversations, 
-            convos, 
-            mode: InsertMode.insertOrReplace
-          );
-        });
-      }
+      final convos = rows
+          .map((row) => LocalConversationsCompanion.insert(
+                id: row['id'] as String,
+                conversationType: row['conversation_type'] as String,
+                displayName: Value(row['display_name'] as String?),
+                avatarPath: Value(row['avatar_path'] as String?),
+                lastMessageId: Value(row['last_message_id'] as String?),
+                lastMessagePreview: Value(row['last_message_preview'] as String?),
+                lastActivityAt: Value(date(row['last_activity_at'])),
+                unreadCount: Value((row['unread_count'] as num?)?.toInt() ?? 0),
+                isMuted: Value(row['is_muted'] as bool? ?? false),
+                isArchived: Value(row['is_archived'] as bool? ?? false),
+                isPinned: Value(row['is_pinned'] as bool? ?? false),
+                membershipStatus: Value(row['membership_status'] as String?),
+                serverUpdatedAt: Value(date(row['server_updated_at'])),
+              ))
+          .toList();
+
+      if (_disposed) return;
+      final ids = rows.map((r) => r['id'] as String).toList();
+      await _db.transaction(() async {
+        await (_db.delete(_db.localConversations)..where((t) => t.id.isNotIn(ids))).go();
+        await _db.batch((b) => b.insertAllOnConflictUpdate(_db.localConversations, convos));
+      });
     } catch (e, st) {
-      appLogger.error('Failed initial conversation sync', e, st);
+      appLogger.error('Failed to refresh conversation list', e, st);
     }
   }
 
-  void _startUserChannel() {
-    _userChannel?.unsubscribe();
-    _userChannel = _client.channel('user:$_userId:chat-updates');
-    
-    // In a real app with proper Broadcast permissions, we'd listen to specific broadcast events here
-    _userChannel?.onBroadcast(
-      event: 'chat_updated',
-      callback: (payload) {
-        // Handle broadcast of a conversation update (e.g. new message in another chat)
-        _handleConversationUpdate(payload);
-      },
-    ).subscribe((status, [error]) {
-      if (status == RealtimeSubscribeStatus.subscribed) {
-        appLogger.info('Subscribed to user chat-updates channel');
-      }
+  /// Live messages for an open chat.
+  void subscribeToConversation(String conversationId, {void Function()? onIncoming}) {
+    if (_conversationChannels.containsKey(conversationId)) return;
+
+    final channel = _client
+        .channel('conversation:$conversationId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'messages',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'conversation_id',
+            value: conversationId,
+          ),
+          callback: (payload) async {
+            final row = payload.newRecord;
+            if (row.isEmpty) return;
+            await _store.upsertMessages([row]);
+            if (row['message_type'] != 'text') {
+              // Attachments are inserted in the same transaction as the
+              // message, so they are readable by now.
+              await _fetchAttachments([row['id'] as String]);
+            }
+            if (row['sender_id'] != _userId) onIncoming?.call();
+          },
+        )
+        .subscribe((status, [error]) {
+      if (error != null) appLogger.error('Conversation realtime error', error);
     });
+
+    _conversationChannels[conversationId] = channel;
   }
 
-  Future<void> subscribeToConversation(String conversationId) async {
-    if (_activeConversationChannels.containsKey(conversationId)) return;
-
-    final channel = _client.channel('conversation:$conversationId');
-    
-    channel.onBroadcast(
-      event: 'new_message',
-      callback: (payload) {
-        _handleNewMessage(conversationId, payload);
-      }
-    ).subscribe((status, [error]) {
-      if (status == RealtimeSubscribeStatus.subscribed) {
-        appLogger.info('Subscribed to conversation:$conversationId');
-      }
-    });
-
-    _activeConversationChannels[conversationId] = channel;
+  Future<void> _fetchAttachments(List<String> messageIds) async {
+    try {
+      final rows = await _client
+          .from('message_attachments')
+          .select()
+          .inFilter('message_id', messageIds);
+      await _store.upsertAttachments(rows.cast<Map<String, dynamic>>());
+    } catch (e, st) {
+      appLogger.error('Failed to fetch realtime attachments', e, st);
+    }
   }
 
   void unsubscribeFromConversation(String conversationId) {
-    _activeConversationChannels[conversationId]?.unsubscribe();
-    _activeConversationChannels.remove(conversationId);
-  }
-
-  Future<void> _handleNewMessage(String conversationId, Map<String, dynamic> payload) async {
-    try {
-      final msg = payload['message'];
-      if (msg == null) return;
-
-      // Upsert into LocalMessages
-      await _db.into(_db.localMessages).insert(
-        LocalMessagesCompanion.insert(
-          localId: msg['id'] as String,
-          serverId: Value(msg['id'] as String),
-          clientMessageId: msg['client_message_id'] as String,
-          conversationId: conversationId,
-          senderId: msg['sender_id'] as String,
-          messageType: msg['message_type'] as String,
-          textContent: Value(msg['text_content'] as String?),
-          createdAt: DateTime.parse(msg['created_at']),
-          deliveryStatus: 'delivered',
-          isOptimistic: const Value(false),
-        ),
-        mode: InsertMode.insertOrReplace,
-      );
-
-      // We should also update LocalConversations (lastMessagePreview, unreadCount, etc.)
-      // but typically we wait for the user channel broadcast or handle it here if sufficient data is present.
-    } catch (e, st) {
-      appLogger.error('Failed to handle new message broadcast', e, st);
-    }
-  }
-
-  Future<void> _handleConversationUpdate(Map<String, dynamic> payload) async {
-    // Upsert into LocalConversations
-    // ... logic to update drift from payload
+    final channel = _conversationChannels.remove(conversationId);
+    if (channel != null) _client.removeChannel(channel);
   }
 
   void dispose() {
-    _userChannel?.unsubscribe();
-    for (var channel in _activeConversationChannels.values) {
-      channel.unsubscribe();
+    _disposed = true;
+    _refreshDebounce?.cancel();
+    if (_listChannel != null) _client.removeChannel(_listChannel!);
+    for (final channel in _conversationChannels.values) {
+      _client.removeChannel(channel);
     }
-    _activeConversationChannels.clear();
+    _conversationChannels.clear();
   }
 }

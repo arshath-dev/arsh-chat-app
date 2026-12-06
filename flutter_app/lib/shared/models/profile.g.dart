@@ -12,7 +12,8 @@ _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
   displayName: json['display_name'] as String?,
   avatarPath: json['avatar_path'] as String?,
   bio: json['bio'] as String?,
-  phoneNumber: json['phone_number'] as String?,
+  profileShareToken: json['profile_share_token'] as String?,
+  profileShareEnabled: json['profile_share_enabled'] as bool? ?? true,
   profileCompletedAt: json['profile_completed_at'] == null
       ? null
       : DateTime.parse(json['profile_completed_at'] as String),
@@ -35,7 +36,8 @@ Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
   'display_name': instance.displayName,
   'avatar_path': instance.avatarPath,
   'bio': instance.bio,
-  'phone_number': instance.phoneNumber,
+  'profile_share_token': instance.profileShareToken,
+  'profile_share_enabled': instance.profileShareEnabled,
   'profile_completed_at': instance.profileCompletedAt?.toIso8601String(),
   'last_seen_at': instance.lastSeenAt?.toIso8601String(),
   'is_suspended': instance.isSuspended,

@@ -34,7 +34,7 @@ class DataCleanupService {
     try {
       final dbFolder = await getApplicationDocumentsDirectory();
       // Using a namespace/prefix based on user ID to isolate databases
-      final dbName = 'arsh_db_$userId.sqlite'; 
+      final dbName = 'chat_db_$userId.sqlite'; 
       final file = File(p.join(dbFolder.path, dbName));
       
       if (await file.exists()) {
